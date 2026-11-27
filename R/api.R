@@ -105,7 +105,7 @@
       pageNo     = as.character(page),
       numOfRows  = as.character(num_of_rows)
     )
-    req <- httr2::req_user_agent(req, "R-rtdown.molit/0.3.2")
+    req <- httr2::req_user_agent(req, "R-rtdown.molit/0.3.3")
     req <- httr2::req_timeout(req, as.numeric(timeout))
     req <- httr2::req_error(req, is_error = function(resp) FALSE)
 
@@ -189,7 +189,8 @@
 .run_download <- function(property, type,
                           lawd_codes, sigungu_names,
                           ymd_list, service_key,
-                          timeout = 30L, verbose = TRUE) {
+                          timeout = 30L, verbose = TRUE,
+                          max_consecutive_fail = 5L) {
   total <- length(lawd_codes) * length(ymd_list)
   property_label <- .PROPERTY_LABELS[[property]] %||% property
   type_label <- if (type == "trade") "매매" else "전월세"
@@ -221,7 +222,7 @@
         "\u2502 \ucd1d ~{cli::pb_extra$total}"
       ),
       format_done = paste0(
-        "{cli::pb_total}\ud68c \ud638\ucd9c \uc644\ub8cc \u00b7 ",
+        "{cli::pb_current}/{cli::pb_total}\ud68c \ud638\ucd9c \uc885\ub8cc \u00b7 ",
         "\ucd1d \uc18c\uc694 {cli::pb_elapsed}"
       ),
       extra = list(total = "?"),
@@ -233,11 +234,19 @@
   pieces <- vector("list", total)
   failed <- list()
   k <- 0L
+  # 같은 오류가 연속되면 (서버 장애·인증 오류 등) 남은 호출을 중단한다.
+  max_fail <- suppressWarnings(as.numeric(max_consecutive_fail %||% 0))
+  if (length(max_fail) != 1L || is.na(max_fail) || max_fail <= 0) max_fail <- Inf
+  streak <- 0L
+  last_err <- NULL
+  aborted <- FALSE
   for (i in seq_along(lawd_codes)) {
     sg_code <- lawd_codes[i]
     sg_name <- sigungu_names[i]
     for (ymd in ymd_list) {
+      if (aborted) break
       k <- k + 1L
+      call_err <- NULL
       label <- sprintf("%s (%s) \u00b7 %s",
                        sg_name %||% sg_code, sg_code, ymd)
       # 진행 표시: 현재 호출 직전에 status 를 위치명으로 갱신.
@@ -251,6 +260,7 @@
                         sigungu_nm = sg_name),
         error = function(e) {
           msg <- conditionMessage(e)
+          call_err <<- msg
           failed[[length(failed) + 1L]] <<- list(
             property = property, lawd_cd = sg_code,
             sigungu_nm = sg_name, deal_ymd = ymd, error = msg
@@ -263,6 +273,14 @@
         }
       )
       pieces[[k]] <- tib
+      if (is.null(call_err)) {
+        streak <- 0L
+        last_err <- NULL
+      } else {
+        streak <- if (identical(call_err, last_err)) streak + 1L else 1L
+        last_err <- call_err
+        if (streak >= max_fail && k < total) aborted <- TRUE
+      }
       # 호출 완료 후: 카운트 +1 + 총 시간 추정값 갱신.
       if (!is.null(pb)) {
         elapsed_s <- as.numeric(
@@ -279,9 +297,16 @@
         )
       }
     }
+    if (aborted) break
   }
   if (!is.null(pb)) {
     cli::cli_progress_done(id = pb)
+  }
+  if (aborted) {
+    warning(sprintf(paste0(
+      "같은 오류가 %d회 연속되어 중단했습니다 (%d/%d회 호출, 남은 %d회 생략). ",
+      "마지막 오류: %s"),
+      streak, k, total, total - k, last_err), call. = FALSE)
   }
 
   # 결합이 실패해도 받은 자료를 조용히 버리지 않는다:
@@ -313,6 +338,7 @@
   }
   combined <- tibble::as_tibble(combined)
   attr(combined, "failed") <- failed
+  attr(combined, "aborted") <- aborted
   if (!is.null(bind_error)) attr(combined, "pieces") <- pieces
   combined
 }

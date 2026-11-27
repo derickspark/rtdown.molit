@@ -178,3 +178,42 @@ test_that("비대화형인데 인자 누락 → stop()", {
     )
   })
 })
+
+test_that("같은 오류가 연속되면 남은 호출을 중단한다", {
+  n_calls <- 0L
+  err_body <- paste0(
+    '<?xml version="1.0"?><OpenAPI_ServiceResponse><cmmMsgHeader>',
+    "<errMsg>HTTP_ERROR</errMsg><returnAuthMsg>x</returnAuthMsg>",
+    "<returnReasonCode>04</returnReasonCode>",
+    "</cmmMsgHeader></OpenAPI_ServiceResponse>"
+  )
+  withr::with_envvar(c(RTDOWN_MOLIT_KEY = "TESTKEY"), {
+    testthat::local_mocked_bindings(
+      req_perform = function(req, ...) {
+        n_calls <<- n_calls + 1L
+        .fake_resp(err_body)
+      },
+      .package = "httr2"
+    )
+    expect_warning(
+      df <- rtdown_apt(
+        type = "trade", sido_code = "11", sigungu = "all",
+        ymd_from = "202501", ymd_to = "202503",
+        verbose = FALSE, confirm = FALSE, max_consecutive_fail = 3L
+      ),
+      regexp = "3회 연속"
+    )
+    expect_equal(n_calls, 3L)
+    expect_true(attr(df, "aborted"))
+    expect_equal(length(attr(df, "failed")), 3L)
+
+    n_calls <- 0L
+    df2 <- rtdown_apt(
+      type = "trade", lawd_cd = "11680",
+      ymd_from = "202501", ymd_to = "202504",
+      verbose = FALSE, confirm = FALSE, max_consecutive_fail = 0
+    )
+    expect_equal(n_calls, 4L)
+    expect_false(attr(df2, "aborted"))
+  })
+})

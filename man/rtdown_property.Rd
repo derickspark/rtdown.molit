@@ -18,7 +18,8 @@ rtdown_apt(
   service_key = NULL,
   api_timeout = 30L,
   verbose = TRUE,
-  confirm = TRUE
+  confirm = TRUE,
+  max_consecutive_fail = 5L
 )
 
 rtdown_RH(
@@ -31,7 +32,8 @@ rtdown_RH(
   service_key = NULL,
   api_timeout = 30L,
   verbose = TRUE,
-  confirm = TRUE
+  confirm = TRUE,
+  max_consecutive_fail = 5L
 )
 
 rtdown_SH(
@@ -44,7 +46,8 @@ rtdown_SH(
   service_key = NULL,
   api_timeout = 30L,
   verbose = TRUE,
-  confirm = TRUE
+  confirm = TRUE,
+  max_consecutive_fail = 5L
 )
 
 rtdown_O(
@@ -57,7 +60,8 @@ rtdown_O(
   service_key = NULL,
   api_timeout = 30L,
   verbose = TRUE,
-  confirm = TRUE
+  confirm = TRUE,
+  max_consecutive_fail = 5L
 )
 }
 \arguments{
@@ -84,6 +88,11 @@ exclusive with `lawd_cd`.}
 
 \item{confirm}{If `TRUE` (default) and the resulting plan involves more
 than one API call, ask for `y/N` confirmation before downloading.}
+
+\item{max_consecutive_fail}{같은 오류로 연속 실패한 호출이 이 횟수에
+이르면 남은 호출을 중단한다 (기본 5). 서버 장애나 인증 오류 때 호출
+한도를 아끼기 위함. `0` 또는 `Inf` 면 끄기. 중단되면 그때까지 받은
+자료를 반환하고 `attr(result, "aborted")` 가 `TRUE` 가 된다.}
 }
 \value{
 A `tibble` of all transactions (one row per 거래/계약).

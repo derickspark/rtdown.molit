@@ -104,6 +104,10 @@ df <- rtdown_O(type = "trade", sido_code = "11", sigungu = "all",
 | `deposit_manwon`, `monthly_rent_manwon`, `deposit_won`, … | (전월세) |
 | `full_address`, `full_address_road` | 지번/도로명 주소 |
 
+같은 오류로 5회 연속 실패하면 남은 호출을 자동으로 중단합니다
+(`max_consecutive_fail` 로 조정, `0` = 끄기; 중단 여부는
+`attr(df, "aborted")`).
+
 `attr(df, "failed")` 에 실패한 (property, 시군구, 월, 에러) 기록이 list 로
 첨부됩니다.
 

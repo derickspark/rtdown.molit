@@ -44,6 +44,10 @@
 #' @param verbose If `TRUE` (default), prints `cli` progress.
 #' @param confirm If `TRUE` (default) and the resulting plan involves more
 #'   than one API call, ask for `y/N` confirmation before downloading.
+#' @param max_consecutive_fail 같은 오류로 연속 실패한 호출이 이 횟수에
+#'   이르면 남은 호출을 중단한다 (기본 5). 서버 장애나 인증 오류 때 호출
+#'   한도를 아끼기 위함. `0` 또는 `Inf` 면 끄기. 중단되면 그때까지 받은
+#'   자료를 반환하고 `attr(result, "aborted")` 가 `TRUE` 가 된다.
 #'
 #' @return A `tibble` of all transactions (one row per 거래/계약).
 #'   Columns include `lawd_cd`, `sigungu_nm`, `deal_ymd`, `data_type`,
@@ -85,12 +89,14 @@ NULL
 rtdown_apt <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                        lawd_cd = NULL, ymd_from = NULL, ymd_to = NULL,
                        service_key = NULL, api_timeout = 30L,
-                       verbose = TRUE, confirm = TRUE) {
+                       verbose = TRUE, confirm = TRUE,
+                       max_consecutive_fail = 5L) {
   .rtdown_property(property = "apt",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
-                   verbose = verbose, confirm = confirm)
+                   verbose = verbose, confirm = confirm,
+                   max_consecutive_fail = max_consecutive_fail)
 }
 
 #' @rdname rtdown_property
@@ -98,12 +104,14 @@ rtdown_apt <- function(type = NULL, sido_code = NULL, sigungu = NULL,
 rtdown_RH <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                       lawd_cd = NULL, ymd_from = NULL, ymd_to = NULL,
                       service_key = NULL, api_timeout = 30L,
-                      verbose = TRUE, confirm = TRUE) {
+                      verbose = TRUE, confirm = TRUE,
+                      max_consecutive_fail = 5L) {
   .rtdown_property(property = "rh",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
-                   verbose = verbose, confirm = confirm)
+                   verbose = verbose, confirm = confirm,
+                   max_consecutive_fail = max_consecutive_fail)
 }
 
 #' @rdname rtdown_property
@@ -111,12 +119,14 @@ rtdown_RH <- function(type = NULL, sido_code = NULL, sigungu = NULL,
 rtdown_SH <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                       lawd_cd = NULL, ymd_from = NULL, ymd_to = NULL,
                       service_key = NULL, api_timeout = 30L,
-                      verbose = TRUE, confirm = TRUE) {
+                      verbose = TRUE, confirm = TRUE,
+                      max_consecutive_fail = 5L) {
   .rtdown_property(property = "sh",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
-                   verbose = verbose, confirm = confirm)
+                   verbose = verbose, confirm = confirm,
+                   max_consecutive_fail = max_consecutive_fail)
 }
 
 #' @rdname rtdown_property
@@ -124,12 +134,14 @@ rtdown_SH <- function(type = NULL, sido_code = NULL, sigungu = NULL,
 rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                      lawd_cd = NULL, ymd_from = NULL, ymd_to = NULL,
                      service_key = NULL, api_timeout = 30L,
-                     verbose = TRUE, confirm = TRUE) {
+                     verbose = TRUE, confirm = TRUE,
+                     max_consecutive_fail = 5L) {
   .rtdown_property(property = "offi",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
-                   verbose = verbose, confirm = confirm)
+                   verbose = verbose, confirm = confirm,
+                   max_consecutive_fail = max_consecutive_fail)
 }
 
 # ── 공통 본체 ─────────────────────────────────────────────────────
@@ -138,7 +150,8 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                              type, sido_code, sigungu, lawd_cd,
                              ymd_from, ymd_to,
                              service_key, api_timeout,
-                             verbose, confirm) {
+                             verbose, confirm,
+                             max_consecutive_fail = 5L) {
   if (!property %in% names(.PROPERTY_URLS)) {
     stop(sprintf("알 수 없는 부동산 유형: %s", property), call. = FALSE)
   }
@@ -318,7 +331,8 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
     ymd_list      = ymd_list,
     service_key   = service_key,
     timeout       = api_timeout,
-    verbose       = verbose
+    verbose       = verbose,
+    max_consecutive_fail = max_consecutive_fail
   )
 }
 
