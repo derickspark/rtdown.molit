@@ -16,7 +16,7 @@
 #' \describe{
 #'   \item{\code{rtdown_apt()}}{아파트 매매(`RTMSDataSvcAptTrade`) /
 #'     전월세(`RTMSDataSvcAptRent`)}
-#'   \item{\code{rtdown_RH()}}{연립다세대 매매(`RTMSDataSvcRHTrade`) /
+#'   \item{\code{rtdown_RH()}}{연립다세대 매매(`RTMSDataSvcRHTrade2`) /
 #'     전월세(`RTMSDataSvcRHRent`)}
 #'   \item{\code{rtdown_SH()}}{단독/다가구 매매(`RTMSDataSvcSHTrade`) /
 #'     전월세(`RTMSDataSvcSHRent`)}
@@ -49,8 +49,9 @@
 #'   Columns include `lawd_cd`, `sigungu_nm`, `deal_ymd`, `data_type`,
 #'   `property_type` (`"apt"` / `"rh"` / `"sh"` / `"offi"`), schema fields
 #'   (`apt_nm`, `mhouse_nm`, `house_type`, `offi_nm`, `floor`,
-#'   `exclu_use_ar`, `plottage_ar`, `total_floor_ar`, ...), derived
-#'   `deal_amount_won` / `price_per_m2_won` (or rent equivalents),
+#'   `exclu_use_ar`, `land_ar`, `plottage_ar`, `total_floor_ar`, ...), derived
+#'   `deal_amount_won` / `price_per_m2_won` (전용면적 기준, 단독/다가구는
+#'   연면적 기준; or rent equivalents),
 #'   `full_address`, `full_address_road`, `deal_date`.
 #'   `attr(result, "failed")` is a list of `(property, lawd_cd, sigungu_nm,
 #'   deal_ymd, error)` records for any failed (sigungu, month) pairs.
@@ -147,14 +148,12 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
   if (is.null(type)) {
     .require_interactive("자료 유형(type)")
     cli::cli_h2(sprintf("[ 1 / 5 ] %s 자료 유형", property_label))
-    api_label <- function(suffix) {
-      sprintf("RTMSDataSvc%s%s", switch(property,
-                                        apt = "Apt", rh = "RH",
-                                        sh = "SH", offi = "Offi"), suffix)
+    api_label <- function(t) {
+      sub("^.*/get", "", .resolve_url(property, t))
     }
     type_choices <- c(
-      sprintf("%s 매매 (%s)", property_label, api_label("Trade")),
-      sprintf("%s 전월세 (%s)", property_label, api_label("Rent"))
+      sprintf("%s 매매 (%s)", property_label, api_label("trade")),
+      sprintf("%s 전월세 (%s)", property_label, api_label("rent"))
     )
     type_choice <- .menu_prompt(
       type_choices,

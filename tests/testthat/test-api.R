@@ -36,7 +36,8 @@ skip_if_not_installed("mockery")
 test_that(".resolve_url 4 properties × 2 types", {
   expect_match(.resolve_url("apt", "trade"),  "RTMSDataSvcAptTrade")
   expect_match(.resolve_url("apt", "rent"),   "RTMSDataSvcAptRent")
-  expect_match(.resolve_url("rh",  "trade"),  "RTMSDataSvcRHTrade")
+  expect_match(.resolve_url("rh",  "trade"),
+               "RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2$")
   expect_match(.resolve_url("rh",  "rent"),   "RTMSDataSvcRHRent")
   expect_match(.resolve_url("sh",  "trade"),  "RTMSDataSvcSHTrade")
   expect_match(.resolve_url("sh",  "rent"),   "RTMSDataSvcSHRent")
@@ -133,4 +134,21 @@ test_that("HTTP 5xx → stop()", {
   expect_error(.fetch_property("apt", "trade", "11680", "202504",
                                service_key = "K"),
                regexp = "HTTP 503")
+})
+
+test_that("HTTP 403 + 인증오류 본문 → 원인 코드와 안내가 보인다", {
+  err_body <- paste0(
+    '<?xml version="1.0"?>',
+    "<OpenAPI_ServiceResponse><cmmMsgHeader>",
+    "<errMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</errMsg>",
+    "<returnAuthMsg>x</returnAuthMsg>",
+    "<returnReasonCode>30</returnReasonCode>",
+    "</cmmMsgHeader></OpenAPI_ServiceResponse>"
+  )
+  mockery::stub(.fetch_property, "httr2::req_perform",
+                function(req) .fake_xml_resp(err_body, status = 403L))
+  expect_error(
+    .fetch_property("rh", "trade", "11680", "202504", service_key = "K"),
+    regexp = "HTTP 403, 코드=30.*RTMSDataSvcRHTrade2"
+  )
 })

@@ -6,16 +6,15 @@
 `rtdown.molit` 패키지는 **하나의 5단계 인터랙티브 흐름**으로 4가지 부동산
 유형의 매매·전월세 실거래 자료를 다운로드합니다.
 
-> **참고**: R 패키지 이름은 언더스코어(`_`) 를 허용하지 않아 패키지명은
-> `rtdown.molit` 으로 등록되었습니다. GitHub 리포지토리는 그대로
-> `rtdown_molit` 입니다.
+> **참고**: 패키지명과 GitHub 리포지토리 이름은 모두 `rtdown.molit` 입니다.
+> 8개 API 는 공공데이터포털에서 **각각 따로 활용신청**해야 합니다.
 
 ## 4가지 명령
 
 | 함수 | 부동산 유형 | 매매 엔드포인트 | 전월세 엔드포인트 |
 | --- | --- | --- | --- |
 | `rtdown_apt()` | 아파트 | `RTMSDataSvcAptTrade` | `RTMSDataSvcAptRent` |
-| `rtdown_RH()` | 연립다세대 | `RTMSDataSvcRHTrade` | `RTMSDataSvcRHRent` |
+| `rtdown_RH()` | 연립다세대 | `RTMSDataSvcRHTrade2` | `RTMSDataSvcRHRent` |
 | `rtdown_SH()` | 단독 / 다가구 | `RTMSDataSvcSHTrade` | `RTMSDataSvcSHRent` |
 | `rtdown_O()` | 오피스텔 | `RTMSDataSvcOffiTrade` | `RTMSDataSvcOffiRent` |
 
@@ -39,7 +38,7 @@
 
 ```r
 # install.packages("devtools")
-devtools::install_github("derickspark/rtdown_molit")
+devtools::install_github("derickspark/rtdown.molit")
 library(rtdown.molit)
 ```
 
@@ -99,7 +98,7 @@ df <- rtdown_O(type = "trade", sido_code = "11", sigungu = "all",
 | `data_type` | `"trade"` 또는 `"rent"` |
 | `property_type` | `"apt"` / `"rh"` / `"sh"` / `"offi"` |
 | `apt_nm` / `mhouse_nm` / `house_type` / `offi_nm` | 부동산 유형별 단지·유형 (해당 없는 항목은 NA/빈값) |
-| `floor`, `exclu_use_ar`, `plottage_ar`, `total_floor_ar` | 면적·층 |
+| `floor`, `exclu_use_ar`, `land_ar`, `plottage_ar`, `total_floor_ar` | 면적·층 (`land_ar` = 연립다세대 대지권면적) |
 | `deal_year/month/day`, `deal_date` | 계약일 |
 | `deal_amount_manwon`, `deal_amount_won`, `price_per_m2_won` | (매매) |
 | `deposit_manwon`, `monthly_rent_manwon`, `deposit_won`, … | (전월세) |

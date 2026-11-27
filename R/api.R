@@ -14,8 +14,10 @@
                    "getRTMSDataSvcAptRent")
   ),
   rh = list(
-    trade = paste0("https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade/",
-                   "getRTMSDataSvcRHTrade"),
+    # 2026-10 공공데이터포털 명세 변경: 연립다세대 매매만 "2" 버전 주소를 쓴다.
+    # (옛 RTMSDataSvcRHTrade 는 게이트웨이에 남아 있으나 신규 승인 키로는 403.)
+    trade = paste0("https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade2/",
+                   "getRTMSDataSvcRHTrade2"),
     rent  = paste0("https://apis.data.go.kr/1613000/RTMSDataSvcRHRent/",
                    "getRTMSDataSvcRHRent")
   ),
@@ -40,6 +42,20 @@
   sh   = "단독/다가구",
   offi = "오피스텔"
 )
+
+# 인증 관련 오류 코드에 대한 한 줄 안내.
+.auth_hint <- function(code, property, type) {
+  svc <- sub(".*/get", "", .resolve_url(property, type))
+  switch(
+    as.character(code),
+    "30" = , "20" = sprintf(
+      " \u2014 공공데이터포털에서 `%s` 활용신청이 승인됐는지, 키가 맞는지 확인하세요.",
+      svc),
+    "22" = " \u2014 일일 호출 한도를 초과했습니다.",
+    "31" = " \u2014 키 활용기간이 만료됐습니다.",
+    ""
+  )
+}
 
 .resolve_url <- function(property, type) {
   if (!property %in% names(.PROPERTY_URLS)) {
@@ -90,22 +106,33 @@
       pageNo     = as.character(page),
       numOfRows  = as.character(num_of_rows)
     )
-    req <- httr2::req_user_agent(req, "R-rtdown.molit/0.2")
+    req <- httr2::req_user_agent(req, "R-rtdown.molit/0.3.2")
     req <- httr2::req_timeout(req, as.numeric(timeout))
     req <- httr2::req_error(req, is_error = function(resp) FALSE)
 
     resp <- httr2::req_perform(req)
     status <- httr2::resp_status(resp)
-    if (status >= 400L) {
-      stop(sprintf("MOLIT HTTP %d", status), call. = FALSE)
+    body <- if (httr2::resp_has_body(resp)) {
+      httr2::resp_body_raw(resp)
+    } else {
+      raw(0)
     }
-    body <- httr2::resp_body_raw(resp)
-    doc <- tryCatch(xml2::read_xml(body),
-                    error = function(e) {
-                      stop(sprintf("MOLIT XML 파싱 실패: %s",
-                                   conditionMessage(e)),
-                           call. = FALSE)
-                    })
+    # 공공데이터포털은 인증 오류를 HTTP 4xx + XML 본문(OpenAPI_ServiceResponse)
+    # 으로 돌려준다. 상태코드만 보고 멈추면 원인이 가려지므로 본문을 먼저 읽는다.
+    doc <- tryCatch(
+      if (length(body) > 0L) xml2::read_xml(body) else NULL,
+      error = function(e) {
+        if (status >= 400L) return(NULL)
+        stop(sprintf("MOLIT XML 파싱 실패: %s", conditionMessage(e)),
+             call. = FALSE)
+      }
+    )
+    if (is.null(doc)) {
+      if (status >= 400L) {
+        stop(sprintf("MOLIT HTTP %d", status), call. = FALSE)
+      }
+      stop("MOLIT 응답 본문이 비어 있습니다.", call. = FALSE)
+    }
 
     # OpenAPI_ServiceResponse 형식 인증/쿼터 오류
     rr <- xml2::xml_text(
@@ -114,11 +141,15 @@
     if (!is.na(rr) && nzchar(rr) && !(rr %in% c("00", "0", "000"))) {
       err <- xml2::xml_text(xml2::xml_find_first(doc, ".//cmmMsgHeader/errMsg"))
       auth <- xml2::xml_text(xml2::xml_find_first(doc, ".//cmmMsgHeader/returnAuthMsg"))
-      stop(sprintf("MOLIT API 오류 (코드=%s): %s / %s",
-                   rr,
+      stop(sprintf("MOLIT API 오류 (HTTP %d, 코드=%s): %s / %s%s",
+                   status, rr,
                    if (is.na(err)) "" else err,
-                   if (is.na(auth)) "" else auth),
+                   if (is.na(auth)) "" else auth,
+                   .auth_hint(rr, property, type)),
            call. = FALSE)
+    }
+    if (status >= 400L) {
+      stop(sprintf("MOLIT HTTP %d", status), call. = FALSE)
     }
     rc <- xml2::xml_text(xml2::xml_find_first(doc, ".//resultCode"))
     if (!is.na(rc) && nzchar(rc) && !(rc %in% c("00", "0", "000"))) {
@@ -254,11 +285,22 @@
     cli::cli_progress_done(id = pb)
   }
 
+  # 결합이 실패해도 받은 자료를 조용히 버리지 않는다:
+  # 경고를 내고 조각들을 attr(result, "pieces") 로 남긴다.
+  bind_error <- NULL
   combined <- tryCatch(
     do.call(rbind, pieces),
-    error = function(e) .empty_result(property, type)
+    error = function(e) {
+      bind_error <<- conditionMessage(e)
+      .empty_result(property, type)
+    }
   )
   if (is.null(combined)) combined <- .empty_result(property, type)
+  if (!is.null(bind_error)) {
+    warning(sprintf(
+      "받은 자료를 하나로 합치지 못했습니다 (%s). 조각은 attr(result, \"pieces\") 에 있습니다.",
+      bind_error), call. = FALSE)
+  }
 
   if (isTRUE(verbose)) {
     if (nrow(combined) > 0L) {
@@ -270,6 +312,8 @@
       cli::cli_alert_info(sprintf("수신 0건 (실패 %d건)", length(failed)))
     }
   }
+  combined <- tibble::as_tibble(combined)
   attr(combined, "failed") <- failed
-  tibble::as_tibble(combined)
+  if (!is.null(bind_error)) attr(combined, "pieces") <- pieces
+  combined
 }

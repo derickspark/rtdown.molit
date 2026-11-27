@@ -1,3 +1,21 @@
+# rtdown.molit 0.3.2
+
+* **버그 수정 — `rtdown_RH()` 매매 403** — 공공데이터포털이 연립다세대 매매
+  주소를 `RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2` 로 바꿨는데 옛 주소를
+  호출하고 있어 승인된 키로도 `HTTP 403` 이 났다. 새 주소로 변경.
+  나머지 7개 주소는 포털 명세와 일치함을 확인 (2026-11-28).
+* **오류 원인 표시** — 인증 오류(HTTP 4xx)의 XML 본문을 읽어
+  `MOLIT API 오류 (HTTP 403, 코드=30): SERVICE_KEY_IS_NOT_REGISTERED_ERROR ...`
+  와 활용신청 확인 안내를 보여준다. 이전에는 `MOLIT HTTP 403` 만 표시.
+* **세종특별자치시** — 코드표에 시도 행이 없어 메뉴와 `sido_code = "36"` /
+  `lawd_cd = "36110"` 에서 빠지던 문제 수정.
+* **컬럼 추가** — `land_ar` (연립다세대 매매 대지권면적), `sgg_nm`
+  (오피스텔), `land_leasehold_gbn` (아파트 매매 토지임대부 여부).
+* 단독/다가구는 전용면적이 없으므로 `price_per_m2_won` 을 연면적
+  (`total_floor_ar`) 기준으로 계산.
+* 조각 결합(`rbind`) 실패 시 조용히 빈 결과를 돌려주던 것을 경고 +
+  `attr(result, "pieces")` 보존으로 변경.
+
 # rtdown.molit 0.3.1
 
 * **버그 수정** — `cli::pb_total_time` 토큰이 cli 패키지에 존재하지 않아

@@ -1,7 +1,7 @@
 Package: rtdown.molit
 Type: Package
 Title: Interactive MOLIT Real-Estate Transaction Downloader
-Version: 0.3.1
+Version: 0.3.2
 Authors@R:
     person("Derick S.", "Park", email = "soonmai@gmail.com",
            role = c("aut", "cre"))
@@ -15,8 +15,8 @@ Description: Interactive command-line downloader for the Korean Ministry of
     (자료 유형 → 시도 → 시군구 또는 시도 전체 → 시작 연월 → 종료 연월).
     Returns a tidy 'tibble' of every transaction in the requested range.
 License: MIT + file LICENSE
-URL: https://github.com/derickspark/rtdown_molit
-BugReports: https://github.com/derickspark/rtdown_molit/issues
+URL: https://github.com/derickspark/rtdown.molit
+BugReports: https://github.com/derickspark/rtdown.molit/issues
 Encoding: UTF-8
 LazyData: false
 Depends:
@@ -31,4 +31,4 @@ Suggests:
     withr,
     mockery
 Config/testthat/edition: 3
-RoxygenNote: 7.3.2
+RoxygenNote: 7.3.3

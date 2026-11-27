@@ -1,6 +1,6 @@
 # 비대화형 모드 — 모든 인자 직접 전달.
-
-skip_if_not_installed("mockery")
+# rtdown_*() 안쪽 깊은 곳의 httr2::req_perform 을 가로채야 하므로
+# mockery::stub (1단계만 적용) 대신 local_mocked_bindings 를 쓴다.
 
 .fake_resp <- function(body, status = 200L) {
   httr2::response(
@@ -48,8 +48,10 @@ skip_if_not_installed("mockery")
 
 test_that("rtdown_apt 비대화형 단일 시군구 단일 월", {
   withr::with_envvar(c(RTDOWN_MOLIT_KEY = "TESTKEY"), {
-    mockery::stub(.fetch_property, "httr2::req_perform",
-                  function(req) .fake_resp(.simple_body_for("apt", "trade")))
+    testthat::local_mocked_bindings(
+      req_perform = function(req, ...) .fake_resp(.simple_body_for("apt", "trade")),
+      .package = "httr2"
+    )
     df <- rtdown_apt(
       type = "trade", sido_code = "11", sigungu = "강남구",
       ymd_from = "202504", ymd_to = "202504",
@@ -68,8 +70,10 @@ test_that("rtdown_apt 비대화형 단일 시군구 단일 월", {
 
 test_that("rtdown_RH 비대화형 — 연립다세대 매매", {
   withr::with_envvar(c(RTDOWN_MOLIT_KEY = "TESTKEY"), {
-    mockery::stub(.fetch_property, "httr2::req_perform",
-                  function(req) .fake_resp(.simple_body_for("rh", "trade")))
+    testthat::local_mocked_bindings(
+      req_perform = function(req, ...) .fake_resp(.simple_body_for("rh", "trade")),
+      .package = "httr2"
+    )
     df <- rtdown_RH(
       type = "trade", sido_code = "11", sigungu = "강남구",
       ymd_from = "202504", ymd_to = "202504",
@@ -84,8 +88,10 @@ test_that("rtdown_RH 비대화형 — 연립다세대 매매", {
 
 test_that("rtdown_SH 비대화형 — 단독", {
   withr::with_envvar(c(RTDOWN_MOLIT_KEY = "TESTKEY"), {
-    mockery::stub(.fetch_property, "httr2::req_perform",
-                  function(req) .fake_resp(.simple_body_for("sh", "trade")))
+    testthat::local_mocked_bindings(
+      req_perform = function(req, ...) .fake_resp(.simple_body_for("sh", "trade")),
+      .package = "httr2"
+    )
     df <- rtdown_SH(
       type = "trade", sido_code = "11", sigungu = "강남구",
       ymd_from = "202504", ymd_to = "202504",
@@ -99,8 +105,10 @@ test_that("rtdown_SH 비대화형 — 단독", {
 
 test_that("rtdown_O 비대화형 — 오피스텔 전월세", {
   withr::with_envvar(c(RTDOWN_MOLIT_KEY = "TESTKEY"), {
-    mockery::stub(.fetch_property, "httr2::req_perform",
-                  function(req) .fake_resp(.simple_body_for("offi", "rent")))
+    testthat::local_mocked_bindings(
+      req_perform = function(req, ...) .fake_resp(.simple_body_for("offi", "rent")),
+      .package = "httr2"
+    )
     df <- rtdown_O(
       type = "rent", lawd_cd = "11680",
       ymd_from = "202504", ymd_to = "202504",
@@ -116,8 +124,10 @@ test_that("rtdown_O 비대화형 — 오피스텔 전월세", {
 
 test_that("rtdown_apt 비대화형 시도 전체 + 다중 월 (서울 25 자치구 × 3 개월)", {
   withr::with_envvar(c(RTDOWN_MOLIT_KEY = "TESTKEY"), {
-    mockery::stub(.fetch_property, "httr2::req_perform",
-                  function(req) .fake_resp(.simple_body_for("apt", "trade")))
+    testthat::local_mocked_bindings(
+      req_perform = function(req, ...) .fake_resp(.simple_body_for("apt", "trade")),
+      .package = "httr2"
+    )
     df <- rtdown_apt(
       type = "trade", sido_code = "11", sigungu = "all",
       ymd_from = "202501", ymd_to = "202503",

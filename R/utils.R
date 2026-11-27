@@ -207,6 +207,8 @@
     list(tag = "mhouseNm",     name = "mhouse_nm",      type = "char"),
     list(tag = "houseType",    name = "house_type",     type = "char"),
     list(tag = "offiNm",       name = "offi_nm",        type = "char"),
+    list(tag = "sggNm",        name = "sgg_nm",         type = "char"),
+    list(tag = "landAr",       name = "land_ar",        type = "double"),
     list(tag = "plottageAr",   name = "plottage_ar",    type = "double"),
     list(tag = "totalFloorAr", name = "total_floor_ar", type = "double")
   )
@@ -221,7 +223,8 @@
     list(tag = "dealingGbn",       name = "dealing_gbn",        type = "char"),
     list(tag = "estateAgentSggNm", name = "agent_sgg_nm",       type = "char"),
     list(tag = "slerGbn",          name = "sler_gbn",           type = "char"),
-    list(tag = "buyerGbn",         name = "buyer_gbn",          type = "char")
+    list(tag = "buyerGbn",         name = "buyer_gbn",          type = "char"),
+    list(tag = "landLeaseholdGbn", name = "land_leasehold_gbn", type = "char")
   )
 }
 
@@ -319,7 +322,10 @@
     NA_character_
   )
 
+  # ㎡당 가격의 기준 면적: 전용면적, 없으면(단독/다가구) 연면적.
   area <- cols$exclu_use_ar
+  tfa <- cols$total_floor_ar
+  area <- ifelse(is.na(area) | area <= 0, tfa, area)
   if (identical(type, "rent")) {
     dep   <- cols$deposit_manwon
     rent  <- cols$monthly_rent_manwon

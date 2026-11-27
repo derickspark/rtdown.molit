@@ -39,9 +39,24 @@ rtdown_lawd_codes <- function() {
   active <- trimws(status) == "존재"
   code <- code[active]
   name <- name[active]
-  status <- status[active]
 
   code <- formatC(code, width = 10L, flag = "0")
+
+  # 세종특별자치시(36)는 원본에 시도 행(3600000000)이 없고 시군구 행
+  # (3611000000)만 있다. 시도 행이 없는 시도 코드는 시군구 행의 첫 단어로
+  # 시도 행을 만들어 넣는다.
+  sc <- substr(code, 1L, 2L)
+  sido_rows <- substr(code, 3L, 10L) == "00000000"
+  sg_rows <- (!sido_rows) & (substr(code, 6L, 10L) == "00000")
+  missing_sido <- setdiff(unique(sc[sg_rows]), sc[sido_rows])
+  for (m in missing_sido) {
+    first_nm <- name[sg_rows & sc == m][1L]
+    code <- c(code, paste0(m, "00000000"))
+    name <- c(name, strsplit(trimws(first_nm), " ", fixed = TRUE)[[1L]][1L])
+  }
+  ord <- order(code)
+  code <- code[ord]
+  name <- name[ord]
 
   sido_code  <- substr(code, 1L, 2L)
   is_sido    <- substr(code, 3L, 10L) == "00000000"

@@ -33,3 +33,9 @@ test_that("rtdown_sigungu_table 시도별 필터", {
   expect_true(all(seoul_sg$sido_code == "11"))
   expect_equal(nrow(seoul_sg), 25L)  # 서울 25 자치구
 })
+
+test_that("세종특별자치시(36) 가 시도/시군구 표에 있다", {
+  s <- rtdown_sido_table()
+  expect_equal(s$sido_name[s$sido_code == "36"], "세종특별자치시")
+  expect_equal(rtdown_sigungu_table("36")$lawd_cd, "36110")
+})
