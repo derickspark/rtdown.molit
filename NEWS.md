@@ -13,6 +13,8 @@
   (오피스텔), `land_leasehold_gbn` (아파트 매매 토지임대부 여부).
 * 단독/다가구는 전용면적이 없으므로 `price_per_m2_won` 을 연면적
   (`total_floor_ar`) 기준으로 계산.
+* `library(rtdown.molit)` 실행 시 인증키 등록과 4개 함수 사용법 안내
+  메시지를 표시 (`suppressPackageStartupMessages()` 로 끌 수 있음).
 * 조각 결합(`rbind`) 실패 시 조용히 빈 결과를 돌려주던 것을 경고 +
   `attr(result, "pieces")` 보존으로 변경.
 
