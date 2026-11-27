@@ -15,7 +15,6 @@
   ),
   rh = list(
     # 2026-10 공공데이터포털 명세 변경: 연립다세대 매매만 "2" 버전 주소를 쓴다.
-    # (옛 RTMSDataSvcRHTrade 는 게이트웨이에 남아 있으나 신규 승인 키로는 403.)
     trade = paste0("https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade2/",
                    "getRTMSDataSvcRHTrade2"),
     rent  = paste0("https://apis.data.go.kr/1613000/RTMSDataSvcRHRent/",
