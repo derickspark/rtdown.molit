@@ -13,9 +13,14 @@
 #'   단독/다가구 (`rtdown_SH()`) \tab 붙이지 않음 \tab API 가 지번을 가려서 줌 (`1**`)
 #' }
 #'
-#' 표제부는 건물 한 동마다 한 줄이므로, 한 필지에 여러 동이 있으면 거래
-#' 행이 동 수만큼 반복된다 (실거래가 자료에는 동 정보가 없어 어느 동인지
-#' 가릴 수 없다). `brhub_n` 열에 그 필지의 대장 건수가 있다.
+#' 표제부는 건물 한 동마다 한 줄이라, 한 필지에 여러 동이 있으면 그대로
+#' 붙일 때 거래 행이 동 수만큼 늘어난다 (실거래가 자료에는 동 정보가 없어
+#' 어느 동인지 가릴 수 없다). 그래서 **표제부가 여러 건인 필지는 총괄표제부
+#' 한 줄로 바꿔 붙인다** (`multi_recap = TRUE`). 총괄표제부가 없는 필지는
+#' 연면적이 가장 큰 표제부 한 건만 남기고 `brhub_message` 에 그 사실을
+#' 적는다. 어느 대장이 붙었는지는 `regstr_kind_cd_nm` 열 (`표제부` /
+#' `일반건축물` / `총괄표제부`), 그 필지의 표제부 건수는 `bldrgst_n_title`
+#' 열에서 볼 수 있다. 따라서 거래 한 건은 항상 한 행으로 남는다.
 #'
 #' 세 다운로드 함수(아파트·연립다세대·오피스텔)는 대화형 세션에서
 #' 다운로드가 끝난 뒤 "건축물대장 정보를 불러올까요?" 라고 묻고, **예** 일
@@ -27,6 +32,9 @@
 #' @param type 건축물대장 종류. `NULL` (기본) 이면 자료의 `property_type`
 #'   에 따라 위 표대로 정한다. 직접 주려면 `"recap_title"`, `"title"` 등
 #'   (`BRHub.molit::brhub_types()` 참고).
+#' @param multi_recap `type` 이 `"title"` 일 때만 쓰인다. `TRUE` (기본) 면
+#'   표제부가 여러 건인 필지를 총괄표제부 한 줄로 바꾼다. `FALSE` 면
+#'   표제부를 그대로 붙여 거래 행이 동 수만큼 늘어난다.
 #' @param service_key 인증키. 기본값은 [rtdown_get_molit_key()]. 이 키로
 #'   공공데이터포털의 "건축HUB_건축물대장정보 서비스" 활용신청이 되어
 #'   있어야 한다.
@@ -35,7 +43,8 @@
 #'   (`keep_empty`, `max_rows`, `max_consecutive_fail` 등).
 #'
 #' @return 입력 열 + `bldrgst_address` (조회에 쓴 주소) + 건축물대장 열 +
-#'   상태 열 (`brhub_status`, `brhub_message`, `brhub_n`). 건축물대장 열
+#'   상태 열 (`brhub_status`, `brhub_message`, `brhub_n`) +
+#'   `bldrgst_n_title` (표제부로 조회했을 때 그 필지의 표제부 건수). 건축물대장 열
 #'   이름이 실거래가 열과 겹치면 뒤에 `_br` 이 붙는다.
 #'
 #' @examples
@@ -51,7 +60,7 @@
 #' }
 #'
 #' @export
-rtdown_add_bldrgst <- function(data, type = NULL,
+rtdown_add_bldrgst <- function(data, type = NULL, multi_recap = TRUE,
                                service_key = NULL, verbose = TRUE, ...) {
   .require_brhub()
   if (!is.data.frame(data)) {
@@ -73,14 +82,85 @@ rtdown_add_bldrgst <- function(data, type = NULL,
   data$bldrgst_address <- .bldrgst_address(data)
 
 
+  data$.rt_row <- seq_len(nrow(data))
   out <- BRHub.molit::brhub_bind(
     data, address = "bldrgst_address", type = type,
     service_key = service_key, verbose = verbose, ...
   )
+  out$bldrgst_n_title <- NA_integer_
+  if (identical(type, "title")) {
+    out$bldrgst_n_title <- as.integer(out$brhub_n)
+    if (isTRUE(multi_recap)) {
+      out <- .replace_multi_with_recap(out, data, service_key = service_key,
+                                       verbose = verbose, ...)
+    }
+  }
+  out <- out[order(out$.rt_row), , drop = FALSE]
+  out$.rt_row <- NULL
+  out <- tibble::as_tibble(out)
   for (nm in names(keep_attr)) {
     if (!is.null(keep_attr[[nm]])) attr(out, nm) <- keep_attr[[nm]]
   }
   out
+}
+
+# 표제부가 여러 건(= 한 필지에 건물 여러 동)인 거래는 표제부 대신
+# 총괄표제부 한 줄로 바꾼다. 거래 행이 동 수만큼 늘어나지 않게 하기 위함.
+# 총괄표제부가 없는 필지는 연면적이 가장 큰 표제부 한 건만 남긴다.
+.replace_multi_with_recap <- function(out, data, service_key = NULL,
+                                      verbose = TRUE, ...) {
+  multi <- !is.na(out$brhub_n) & out$brhub_n > 1L
+  if (!any(multi)) return(out)
+
+  single_part <- out[!multi, , drop = FALSE]
+  multi_part  <- out[multi, , drop = FALSE]
+  ids <- unique(multi_part$.rt_row)
+  n_title <- multi_part$bldrgst_n_title[match(ids, multi_part$.rt_row)]
+
+  if (isTRUE(verbose)) {
+    cli::cli_alert_info(sprintf(
+      "건물이 여러 동인 필지의 거래 %s건은 총괄표제부로 바꿉니다.",
+      format(length(ids), big.mark = ",")))
+  }
+  recap <- BRHub.molit::brhub_bind(
+    data[match(ids, data$.rt_row), , drop = FALSE],
+    address = "bldrgst_address", type = "recap_title",
+    service_key = service_key, verbose = verbose, ...
+  )
+  recap$bldrgst_n_title <- n_title[match(recap$.rt_row, ids)]
+
+  # 총괄표제부를 못 받은 거래: 연면적이 가장 큰 표제부 한 건으로 대신한다.
+  got <- recap$.rt_row[recap$brhub_status == "ok"]
+  need_fb <- setdiff(ids, got)
+  fallback <- NULL
+  if (length(need_fb) > 0L) {
+    cand <- multi_part[multi_part$.rt_row %in% need_fb, , drop = FALSE]
+    area <- if ("tot_area" %in% names(cand)) cand$tot_area else NA_real_
+    area[is.na(area)] <- -Inf
+    ord <- order(cand$.rt_row, -area)
+    cand <- cand[ord, , drop = FALSE]
+    fallback <- cand[!duplicated(cand$.rt_row), , drop = FALSE]
+    fallback$brhub_message <- sprintf(
+      "총괄표제부 없음 \u2014 표제부 %d건 중 연면적이 가장 큰 1건",
+      fallback$bldrgst_n_title)
+    recap <- recap[recap$.rt_row %in% got, , drop = FALSE]
+  }
+  .bind_fill_rows(list(single_part, recap, fallback))
+}
+
+# 열이 서로 다른 표들을 NA 로 채워 세로로 합친다.
+.bind_fill_rows <- function(lst) {
+  lst <- lst[!vapply(lst, function(d) is.null(d) || nrow(d) == 0L,
+                     logical(1L))]
+  if (length(lst) == 0L) return(tibble::tibble())
+  all_names <- unique(unlist(lapply(lst, names), use.names = FALSE))
+  cols <- lapply(all_names, function(nm) {
+    do.call(c, lapply(lst, function(d) {
+      if (nm %in% names(d)) d[[nm]] else rep(NA, nrow(d))
+    }))
+  })
+  names(cols) <- all_names
+  tibble::as_tibble(cols)
 }
 
 # 부동산 유형별 기본 건축물대장 종류.

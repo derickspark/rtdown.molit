@@ -105,7 +105,7 @@
       pageNo     = as.character(page),
       numOfRows  = as.character(num_of_rows)
     )
-    req <- httr2::req_user_agent(req, "R-rtdown.molit/0.4.0")
+    req <- httr2::req_user_agent(req, "R-rtdown.molit/0.4.1")
     req <- httr2::req_timeout(req, as.numeric(timeout))
     req <- httr2::req_error(req, is_error = function(resp) FALSE)
 

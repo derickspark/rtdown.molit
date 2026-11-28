@@ -4,7 +4,14 @@
 \alias{rtdown_add_bldrgst}
 \title{실거래가 결과에 건축물대장 붙이기}
 \usage{
-rtdown_add_bldrgst(data, type = NULL, service_key = NULL, verbose = TRUE, ...)
+rtdown_add_bldrgst(
+  data,
+  type = NULL,
+  multi_recap = TRUE,
+  service_key = NULL,
+  verbose = TRUE,
+  ...
+)
 }
 \arguments{
 \item{data}{실거래가 결과 `tibble` (`sigungu_nm`, `umd_nm`, `jibun` 열
@@ -13,6 +20,10 @@ rtdown_add_bldrgst(data, type = NULL, service_key = NULL, verbose = TRUE, ...)
 \item{type}{건축물대장 종류. `NULL` (기본) 이면 자료의 `property_type`
 에 따라 위 표대로 정한다. 직접 주려면 `"recap_title"`, `"title"` 등
 (`BRHub.molit::brhub_types()` 참고).}
+
+\item{multi_recap}{`type` 이 `"title"` 일 때만 쓰인다. `TRUE` (기본) 면
+표제부가 여러 건인 필지를 총괄표제부 한 줄로 바꾼다. `FALSE` 면
+표제부를 그대로 붙여 거래 행이 동 수만큼 늘어난다.}
 
 \item{service_key}{인증키. 기본값은 [rtdown_get_molit_key()]. 이 키로
 공공데이터포털의 "건축HUB_건축물대장정보 서비스" 활용신청이 되어
@@ -25,7 +36,8 @@ rtdown_add_bldrgst(data, type = NULL, service_key = NULL, verbose = TRUE, ...)
 }
 \value{
 입력 열 + `bldrgst_address` (조회에 쓴 주소) + 건축물대장 열 +
-  상태 열 (`brhub_status`, `brhub_message`, `brhub_n`). 건축물대장 열
+  상태 열 (`brhub_status`, `brhub_message`, `brhub_n`) +
+  `bldrgst_n_title` (표제부로 조회했을 때 그 필지의 표제부 건수). 건축물대장 열
   이름이 실거래가 열과 겹치면 뒤에 `_br` 이 붙는다.
 }
 \description{
@@ -43,9 +55,14 @@ rtdown_add_bldrgst(data, type = NULL, service_key = NULL, verbose = TRUE, ...)
   단독/다가구 (`rtdown_SH()`) \tab 붙이지 않음 \tab API 가 지번을 가려서 줌 (`1**`)
 }
 
-표제부는 건물 한 동마다 한 줄이므로, 한 필지에 여러 동이 있으면 거래
-행이 동 수만큼 반복된다 (실거래가 자료에는 동 정보가 없어 어느 동인지
-가릴 수 없다). `brhub_n` 열에 그 필지의 대장 건수가 있다.
+표제부는 건물 한 동마다 한 줄이라, 한 필지에 여러 동이 있으면 그대로
+붙일 때 거래 행이 동 수만큼 늘어난다 (실거래가 자료에는 동 정보가 없어
+어느 동인지 가릴 수 없다). 그래서 **표제부가 여러 건인 필지는 총괄표제부
+한 줄로 바꿔 붙인다** (`multi_recap = TRUE`). 총괄표제부가 없는 필지는
+연면적이 가장 큰 표제부 한 건만 남기고 `brhub_message` 에 그 사실을
+적는다. 어느 대장이 붙었는지는 `regstr_kind_cd_nm` 열 (`표제부` /
+`일반건축물` / `총괄표제부`), 그 필지의 표제부 건수는 `bldrgst_n_title`
+열에서 볼 수 있다. 따라서 거래 한 건은 항상 한 행으로 남는다.
 
 세 다운로드 함수(아파트·연립다세대·오피스텔)는 대화형 세션에서
 다운로드가 끝난 뒤 "건축물대장 정보를 불러올까요?" 라고 묻고, **예** 일
