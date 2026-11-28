@@ -48,6 +48,14 @@
 #'   이르면 남은 호출을 중단한다 (기본 5). 서버 장애나 인증 오류 때 호출
 #'   한도를 아끼기 위함. `0` 또는 `Inf` 면 끄기. 중단되면 그때까지 받은
 #'   자료를 반환하고 `attr(result, "aborted")` 가 `TRUE` 가 된다.
+#' @param bldrgst 다운로드 후 건축물대장을 붙일지. `NULL` (기본) 이면
+#'   대화형 세션에서 "건축물대장 정보를 불러올까요?" 라고 묻고, 예일 때만
+#'   붙인다 (아니오면 실거래가 결과 그대로 종료, 비대화형이면 묻지 않고
+#'   붙이지도 않음). `TRUE` 는 묻지 않고 붙이고, `FALSE` 는 묻지도 붙이지도
+#'   않는다. `BRHub.molit` 패키지가 필요하다. 자세한 내용은
+#'   [rtdown_add_bldrgst()].
+#' @param bldrgst_type 붙일 건축물대장 종류. 기본 `"recap_title"`
+#'   (총괄표제부).
 #'
 #' @return A `tibble` of all transactions (one row per 거래/계약).
 #'   Columns include `lawd_cd`, `sigungu_nm`, `deal_ymd`, `data_type`,
@@ -90,13 +98,15 @@ rtdown_apt <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                        lawd_cd = NULL, ymd_from = NULL, ymd_to = NULL,
                        service_key = NULL, api_timeout = 30L,
                        verbose = TRUE, confirm = TRUE,
-                       max_consecutive_fail = 5L) {
+                       max_consecutive_fail = 5L,
+                       bldrgst = NULL, bldrgst_type = "recap_title") {
   .rtdown_property(property = "apt",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
                    verbose = verbose, confirm = confirm,
-                   max_consecutive_fail = max_consecutive_fail)
+                   max_consecutive_fail = max_consecutive_fail,
+                   bldrgst = bldrgst, bldrgst_type = bldrgst_type)
 }
 
 #' @rdname rtdown_property
@@ -105,13 +115,15 @@ rtdown_RH <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                       lawd_cd = NULL, ymd_from = NULL, ymd_to = NULL,
                       service_key = NULL, api_timeout = 30L,
                       verbose = TRUE, confirm = TRUE,
-                      max_consecutive_fail = 5L) {
+                      max_consecutive_fail = 5L,
+                      bldrgst = NULL, bldrgst_type = "recap_title") {
   .rtdown_property(property = "rh",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
                    verbose = verbose, confirm = confirm,
-                   max_consecutive_fail = max_consecutive_fail)
+                   max_consecutive_fail = max_consecutive_fail,
+                   bldrgst = bldrgst, bldrgst_type = bldrgst_type)
 }
 
 #' @rdname rtdown_property
@@ -120,13 +132,15 @@ rtdown_SH <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                       lawd_cd = NULL, ymd_from = NULL, ymd_to = NULL,
                       service_key = NULL, api_timeout = 30L,
                       verbose = TRUE, confirm = TRUE,
-                      max_consecutive_fail = 5L) {
+                      max_consecutive_fail = 5L,
+                      bldrgst = NULL, bldrgst_type = "recap_title") {
   .rtdown_property(property = "sh",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
                    verbose = verbose, confirm = confirm,
-                   max_consecutive_fail = max_consecutive_fail)
+                   max_consecutive_fail = max_consecutive_fail,
+                   bldrgst = bldrgst, bldrgst_type = bldrgst_type)
 }
 
 #' @rdname rtdown_property
@@ -135,13 +149,15 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                      lawd_cd = NULL, ymd_from = NULL, ymd_to = NULL,
                      service_key = NULL, api_timeout = 30L,
                      verbose = TRUE, confirm = TRUE,
-                     max_consecutive_fail = 5L) {
+                     max_consecutive_fail = 5L,
+                     bldrgst = NULL, bldrgst_type = "recap_title") {
   .rtdown_property(property = "offi",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
                    verbose = verbose, confirm = confirm,
-                   max_consecutive_fail = max_consecutive_fail)
+                   max_consecutive_fail = max_consecutive_fail,
+                   bldrgst = bldrgst, bldrgst_type = bldrgst_type)
 }
 
 # ── 공통 본체 ─────────────────────────────────────────────────────
@@ -151,7 +167,8 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                              ymd_from, ymd_to,
                              service_key, api_timeout,
                              verbose, confirm,
-                             max_consecutive_fail = 5L) {
+                             max_consecutive_fail = 5L,
+                             bldrgst = NULL, bldrgst_type = "recap_title") {
   if (!property %in% names(.PROPERTY_URLS)) {
     stop(sprintf("알 수 없는 부동산 유형: %s", property), call. = FALSE)
   }
@@ -323,7 +340,7 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
   }
 
   # ── 실행 ───────────────────────────────────────────────
-  .run_download(
+  result <- .run_download(
     property      = property,
     type          = type,
     lawd_codes    = lawd_codes,
@@ -334,6 +351,12 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
     verbose       = verbose,
     max_consecutive_fail = max_consecutive_fail
   )
+
+  # ── 마지막 질문: 건축물대장 연결 ───────────────────────
+  # 아니오 → 그대로 종료, 예 → 주소 기준으로 총괄표제부를 붙인다.
+  .maybe_add_bldrgst(result, bldrgst = bldrgst,
+                     bldrgst_type = bldrgst_type,
+                     service_key = service_key, verbose = verbose)
 }
 
 # 인터랙티브 환경이 아닌데 인자도 안 주어졌을 때 명확한 에러.

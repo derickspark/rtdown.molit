@@ -3,6 +3,7 @@
 export(rtdown_O)
 export(rtdown_RH)
 export(rtdown_SH)
+export(rtdown_add_bldrgst)
 export(rtdown_apt)
 export(rtdown_get_molit_key)
 export(rtdown_lawd_codes)

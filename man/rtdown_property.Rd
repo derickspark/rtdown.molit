@@ -19,7 +19,9 @@ rtdown_apt(
   api_timeout = 30L,
   verbose = TRUE,
   confirm = TRUE,
-  max_consecutive_fail = 5L
+  max_consecutive_fail = 5L,
+  bldrgst = NULL,
+  bldrgst_type = "recap_title"
 )
 
 rtdown_RH(
@@ -33,7 +35,9 @@ rtdown_RH(
   api_timeout = 30L,
   verbose = TRUE,
   confirm = TRUE,
-  max_consecutive_fail = 5L
+  max_consecutive_fail = 5L,
+  bldrgst = NULL,
+  bldrgst_type = "recap_title"
 )
 
 rtdown_SH(
@@ -47,7 +51,9 @@ rtdown_SH(
   api_timeout = 30L,
   verbose = TRUE,
   confirm = TRUE,
-  max_consecutive_fail = 5L
+  max_consecutive_fail = 5L,
+  bldrgst = NULL,
+  bldrgst_type = "recap_title"
 )
 
 rtdown_O(
@@ -61,7 +67,9 @@ rtdown_O(
   api_timeout = 30L,
   verbose = TRUE,
   confirm = TRUE,
-  max_consecutive_fail = 5L
+  max_consecutive_fail = 5L,
+  bldrgst = NULL,
+  bldrgst_type = "recap_title"
 )
 }
 \arguments{
@@ -93,6 +101,16 @@ than one API call, ask for `y/N` confirmation before downloading.}
 이르면 남은 호출을 중단한다 (기본 5). 서버 장애나 인증 오류 때 호출
 한도를 아끼기 위함. `0` 또는 `Inf` 면 끄기. 중단되면 그때까지 받은
 자료를 반환하고 `attr(result, "aborted")` 가 `TRUE` 가 된다.}
+
+\item{bldrgst}{다운로드 후 건축물대장을 붙일지. `NULL` (기본) 이면
+대화형 세션에서 "건축물대장 정보를 불러올까요?" 라고 묻고, 예일 때만
+붙인다 (아니오면 실거래가 결과 그대로 종료, 비대화형이면 묻지 않고
+붙이지도 않음). `TRUE` 는 묻지 않고 붙이고, `FALSE` 는 묻지도 붙이지도
+않는다. `BRHub.molit` 패키지가 필요하다. 자세한 내용은
+[rtdown_add_bldrgst()].}
+
+\item{bldrgst_type}{붙일 건축물대장 종류. 기본 `"recap_title"`
+(총괄표제부).}
 }
 \value{
 A `tibble` of all transactions (one row per 거래/계약).
