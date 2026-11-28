@@ -52,10 +52,11 @@
 #'   대화형 세션에서 "건축물대장 정보를 불러올까요?" 라고 묻고, 예일 때만
 #'   붙인다 (아니오면 실거래가 결과 그대로 종료, 비대화형이면 묻지 않고
 #'   붙이지도 않음). `TRUE` 는 묻지 않고 붙이고, `FALSE` 는 묻지도 붙이지도
-#'   않는다. `BRHub.molit` 패키지가 필요하다. 자세한 내용은
-#'   [rtdown_add_bldrgst()].
-#' @param bldrgst_type 붙일 건축물대장 종류. 기본 `"recap_title"`
-#'   (총괄표제부).
+#'   않는다. **단독/다가구 (`rtdown_SH()`) 는 묻지 않는다** (API 가 지번을
+#'   가려 주어 조회할 수 없음). `BRHub.molit` 패키지가 필요하다. 자세한
+#'   내용은 [rtdown_add_bldrgst()].
+#' @param bldrgst_type 붙일 건축물대장 종류. `NULL` (기본) 이면 아파트는
+#'   `"recap_title"` (총괄표제부), 연립다세대·오피스텔은 `"title"` (표제부).
 #'
 #' @return A `tibble` of all transactions (one row per 거래/계약).
 #'   Columns include `lawd_cd`, `sigungu_nm`, `deal_ymd`, `data_type`,
@@ -99,7 +100,7 @@ rtdown_apt <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                        service_key = NULL, api_timeout = 30L,
                        verbose = TRUE, confirm = TRUE,
                        max_consecutive_fail = 5L,
-                       bldrgst = NULL, bldrgst_type = "recap_title") {
+                       bldrgst = NULL, bldrgst_type = NULL) {
   .rtdown_property(property = "apt",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
@@ -116,7 +117,7 @@ rtdown_RH <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                       service_key = NULL, api_timeout = 30L,
                       verbose = TRUE, confirm = TRUE,
                       max_consecutive_fail = 5L,
-                      bldrgst = NULL, bldrgst_type = "recap_title") {
+                      bldrgst = NULL, bldrgst_type = NULL) {
   .rtdown_property(property = "rh",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
@@ -133,7 +134,7 @@ rtdown_SH <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                       service_key = NULL, api_timeout = 30L,
                       verbose = TRUE, confirm = TRUE,
                       max_consecutive_fail = 5L,
-                      bldrgst = NULL, bldrgst_type = "recap_title") {
+                      bldrgst = NULL, bldrgst_type = NULL) {
   .rtdown_property(property = "sh",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
@@ -150,7 +151,7 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                      service_key = NULL, api_timeout = 30L,
                      verbose = TRUE, confirm = TRUE,
                      max_consecutive_fail = 5L,
-                     bldrgst = NULL, bldrgst_type = "recap_title") {
+                     bldrgst = NULL, bldrgst_type = NULL) {
   .rtdown_property(property = "offi",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
@@ -168,7 +169,7 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                              service_key, api_timeout,
                              verbose, confirm,
                              max_consecutive_fail = 5L,
-                             bldrgst = NULL, bldrgst_type = "recap_title") {
+                             bldrgst = NULL, bldrgst_type = NULL) {
   if (!property %in% names(.PROPERTY_URLS)) {
     stop(sprintf("알 수 없는 부동산 유형: %s", property), call. = FALSE)
   }
@@ -353,8 +354,9 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
   )
 
   # ── 마지막 질문: 건축물대장 연결 ───────────────────────
-  # 아니오 → 그대로 종료, 예 → 주소 기준으로 총괄표제부를 붙인다.
-  .maybe_add_bldrgst(result, bldrgst = bldrgst,
+  # 아니오 → 그대로 종료, 예 → 주소 기준으로 건축물대장을 붙인다
+  # (아파트 = 총괄표제부, 연립다세대·오피스텔 = 표제부, 단독/다가구 = 묻지 않음).
+  .maybe_add_bldrgst(result, property = property, bldrgst = bldrgst,
                      bldrgst_type = bldrgst_type,
                      service_key = service_key, verbose = verbose)
 }

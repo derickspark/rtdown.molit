@@ -4,20 +4,15 @@
 \alias{rtdown_add_bldrgst}
 \title{실거래가 결과에 건축물대장 붙이기}
 \usage{
-rtdown_add_bldrgst(
-  data,
-  type = "recap_title",
-  service_key = NULL,
-  verbose = TRUE,
-  ...
-)
+rtdown_add_bldrgst(data, type = NULL, service_key = NULL, verbose = TRUE, ...)
 }
 \arguments{
 \item{data}{실거래가 결과 `tibble` (`sigungu_nm`, `umd_nm`, `jibun` 열
 필요).}
 
-\item{type}{건축물대장 종류. 기본 `"recap_title"` (총괄표제부).
-`BRHub.molit::brhub_types()` 참고.}
+\item{type}{건축물대장 종류. `NULL` (기본) 이면 자료의 `property_type`
+에 따라 위 표대로 정한다. 직접 주려면 `"recap_title"`, `"title"` 등
+(`BRHub.molit::brhub_types()` 참고).}
 
 \item{service_key}{인증키. 기본값은 [rtdown_get_molit_key()]. 이 키로
 공공데이터포털의 "건축HUB_건축물대장정보 서비스" 활용신청이 되어
@@ -39,24 +34,30 @@ rtdown_add_bldrgst(
 패키지의 `brhub_bind()` 가 맡는다. 같은 주소는 한 번만 조회한다.
 }
 \details{
-기본은 **총괄표제부**다. 총괄표제부는 한 필지에 건물이 여러 동인
-경우(아파트 단지 등)에만 있으므로, 한 동짜리 건물(빌라·오피스텔 다수)은
-`brhub_status` 가 `"no_data"` 로 남는다. 그런 자료는
-`type = "title"` (표제부) 로 받는 편이 낫다.
+붙이는 대장 종류는 부동산 유형에 따라 다르다.
+\tabular{lll}{
+  **유형** \tab **대장** \tab **이유** \cr
+  아파트 (`rtdown_apt()`) \tab 총괄표제부 \tab 단지 전체가 한 줄 \cr
+  연립다세대 (`rtdown_RH()`) \tab 표제부 \tab 한 동짜리가 많아 총괄표제부가 없음 \cr
+  오피스텔 (`rtdown_O()`) \tab 표제부 \tab 위와 같음 \cr
+  단독/다가구 (`rtdown_SH()`) \tab 붙이지 않음 \tab API 가 지번을 가려서 줌 (`1**`)
+}
 
-단독/다가구(`rtdown_SH()`) 는 API 가 지번을 가려서 주므로 (`1**`)
-건축물대장을 붙일 수 없다.
+표제부는 건물 한 동마다 한 줄이므로, 한 필지에 여러 동이 있으면 거래
+행이 동 수만큼 반복된다 (실거래가 자료에는 동 정보가 없어 어느 동인지
+가릴 수 없다). `brhub_n` 열에 그 필지의 대장 건수가 있다.
 
-네 다운로드 함수는 대화형 세션에서 다운로드가 끝난 뒤
-"건축물대장 정보를 불러올까요?" 라고 묻고, **예** 일 때만 이 함수를
-실행한다. **아니오** 면 실거래가 결과를 그대로 돌려주고 끝낸다.
+세 다운로드 함수(아파트·연립다세대·오피스텔)는 대화형 세션에서
+다운로드가 끝난 뒤 "건축물대장 정보를 불러올까요?" 라고 묻고, **예** 일
+때만 이 함수를 실행한다. **아니오** 면 실거래가 결과를 그대로 돌려주고
+끝낸다. 단독/다가구는 묻지 않는다.
 }
 \examples{
 \dontrun{
 df <- rtdown_apt(type = "trade", lawd_cd = "11680",
                  ymd_from = "202504", ymd_to = "202504")
-out <- rtdown_add_bldrgst(df)                  # 총괄표제부
-out <- rtdown_add_bldrgst(df, type = "title")  # 표제부
+out <- rtdown_add_bldrgst(df)                  # 아파트 → 총괄표제부
+out <- rtdown_add_bldrgst(df, type = "title")  # 표제부로 바꾸기
 
 # 다운로드와 한 번에 (묻지 않고 바로 붙이기)
 out <- rtdown_apt(type = "trade", lawd_cd = "11680",

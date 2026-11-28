@@ -53,23 +53,59 @@ test_that("the question: No returns the download untouched", {
     },
     rtdown_add_bldrgst = function(...) stop("붙이면 안 됨"))
   d <- .deals()
-  expect_identical(.maybe_add_bldrgst(d), d)
+  expect_identical(.maybe_add_bldrgst(d, "apt"), d)
   expect_equal(asked, 1L)
 })
 
-test_that("the question: Yes binds the 총괄표제부", {
+test_that("the question: Yes binds the register type for the property", {
   got <- NULL
+  prompts <- character(0)
   testthat::local_mocked_bindings(
     .is_interactive = function() TRUE,
-    .prompt_yn = function(prompt, ...) TRUE,
+    .prompt_yn = function(prompt, ...) {
+      prompts <<- c(prompts, prompt)
+      TRUE
+    },
     rtdown_add_bldrgst = function(data, type, ...) {
-      got <<- type
+      got <<- c(got, type)
       data$bound <- TRUE
       data
     })
-  out <- .maybe_add_bldrgst(.deals())
-  expect_equal(got, "recap_title")
+  out <- .maybe_add_bldrgst(.deals(), "apt")
   expect_true(all(out$bound))
+  .maybe_add_bldrgst(.deals(), "rh")
+  .maybe_add_bldrgst(.deals(), "offi")
+  expect_equal(got, c("recap_title", "title", "title"))
+  expect_match(prompts[1], "총괄표제부")
+  expect_match(prompts[2], "\\(표제부")
+  expect_match(prompts[3], "\\(표제부")
+  # 직접 지정하면 그 종류를 쓴다
+  .maybe_add_bldrgst(.deals(), "apt", bldrgst_type = "title")
+  expect_equal(got[4], "title")
+})
+
+test_that("단독/다가구 is never asked and never bound", {
+  testthat::local_mocked_bindings(
+    .is_interactive = function() TRUE,
+    .prompt_yn = function(...) stop("물어보면 안 됨"),
+    rtdown_add_bldrgst = function(...) stop("붙이면 안 됨"))
+  d <- .deals()
+  expect_identical(.maybe_add_bldrgst(d, "sh"), d)
+  expect_identical(.maybe_add_bldrgst(d, "sh", bldrgst = TRUE,
+                                      verbose = FALSE), d)
+})
+
+test_that("default type follows property_type in the data", {
+  d <- .deals()
+  expect_equal(.bldrgst_type_for_data(d), "recap_title")
+  d$property_type <- "rh"
+  expect_equal(.bldrgst_type_for_data(d), "title")
+  d$property_type <- "offi"
+  expect_equal(.bldrgst_type_for_data(d), "title")
+  d$property_type <- "sh"
+  expect_error(.bldrgst_type_for_data(d), "단독/다가구")
+  d$property_type <- c("apt", "rh", "apt", "apt", "apt")
+  expect_error(.bldrgst_type_for_data(d), "여러 개 섞여")
 })
 
 test_that("bldrgst = FALSE / TRUE / non-interactive never ask", {
@@ -81,11 +117,11 @@ test_that("bldrgst = FALSE / TRUE / non-interactive never ask", {
     })
   d <- .deals()
   testthat::local_mocked_bindings(.is_interactive = function() TRUE)
-  expect_identical(.maybe_add_bldrgst(d, bldrgst = FALSE), d)
-  expect_true(all(.maybe_add_bldrgst(d, bldrgst = TRUE)$bound))
-  expect_identical(.maybe_add_bldrgst(d[0, ], bldrgst = TRUE), d[0, ])
+  expect_identical(.maybe_add_bldrgst(d, "apt", bldrgst = FALSE), d)
+  expect_true(all(.maybe_add_bldrgst(d, "apt", bldrgst = TRUE)$bound))
+  expect_identical(.maybe_add_bldrgst(d[0, ], "apt", bldrgst = TRUE), d[0, ])
   testthat::local_mocked_bindings(.is_interactive = function() FALSE)
-  expect_identical(.maybe_add_bldrgst(d), d)
+  expect_identical(.maybe_add_bldrgst(d, "apt"), d)
 })
 
 test_that("a failure while binding keeps the downloaded data", {
@@ -93,6 +129,6 @@ test_that("a failure while binding keeps the downloaded data", {
     rtdown_add_bldrgst = function(...) stop("boom"))
   d <- .deals()
   out <- NULL
-  expect_message(out <- .maybe_add_bldrgst(d, bldrgst = TRUE), "boom")
+  expect_message(out <- .maybe_add_bldrgst(d, "apt", bldrgst = TRUE), "boom")
   expect_identical(out, d)
 })

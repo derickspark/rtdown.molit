@@ -21,7 +21,7 @@ rtdown_apt(
   confirm = TRUE,
   max_consecutive_fail = 5L,
   bldrgst = NULL,
-  bldrgst_type = "recap_title"
+  bldrgst_type = NULL
 )
 
 rtdown_RH(
@@ -37,7 +37,7 @@ rtdown_RH(
   confirm = TRUE,
   max_consecutive_fail = 5L,
   bldrgst = NULL,
-  bldrgst_type = "recap_title"
+  bldrgst_type = NULL
 )
 
 rtdown_SH(
@@ -53,7 +53,7 @@ rtdown_SH(
   confirm = TRUE,
   max_consecutive_fail = 5L,
   bldrgst = NULL,
-  bldrgst_type = "recap_title"
+  bldrgst_type = NULL
 )
 
 rtdown_O(
@@ -69,7 +69,7 @@ rtdown_O(
   confirm = TRUE,
   max_consecutive_fail = 5L,
   bldrgst = NULL,
-  bldrgst_type = "recap_title"
+  bldrgst_type = NULL
 )
 }
 \arguments{
@@ -106,11 +106,12 @@ than one API call, ask for `y/N` confirmation before downloading.}
 대화형 세션에서 "건축물대장 정보를 불러올까요?" 라고 묻고, 예일 때만
 붙인다 (아니오면 실거래가 결과 그대로 종료, 비대화형이면 묻지 않고
 붙이지도 않음). `TRUE` 는 묻지 않고 붙이고, `FALSE` 는 묻지도 붙이지도
-않는다. `BRHub.molit` 패키지가 필요하다. 자세한 내용은
-[rtdown_add_bldrgst()].}
+않는다. **단독/다가구 (`rtdown_SH()`) 는 묻지 않는다** (API 가 지번을
+가려 주어 조회할 수 없음). `BRHub.molit` 패키지가 필요하다. 자세한
+내용은 [rtdown_add_bldrgst()].}
 
-\item{bldrgst_type}{붙일 건축물대장 종류. 기본 `"recap_title"`
-(총괄표제부).}
+\item{bldrgst_type}{붙일 건축물대장 종류. `NULL` (기본) 이면 아파트는
+`"recap_title"` (총괄표제부), 연립다세대·오피스텔은 `"title"` (표제부).}
 }
 \value{
 A `tibble` of all transactions (one row per 거래/계약).
