@@ -48,6 +48,10 @@
 #'   이르면 남은 호출을 중단한다 (기본 5). 서버 장애나 인증 오류 때 호출
 #'   한도를 아끼기 위함. `0` 또는 `Inf` 면 끄기. 중단되면 그때까지 받은
 #'   자료를 반환하고 `attr(result, "aborted")` 가 `TRUE` 가 된다.
+#' @param retries 네트워크 끊김·DNS 실패·서버 일시 오류 때 호출 하나당 다시
+#'   시도할 횟수 (기본 2, 각각 2초·5초 쉰 뒤). 인증 오류처럼 다시 해도 같은
+#'   오류는 재시도하지 않는다. `0` 이면 끄기. 그래도 실패한 (시군구, 월) 은
+#'   [rtdown_retry_failed()] 로 나중에 다시 받을 수 있다.
 #' @param bldrgst 다운로드 후 건축물대장을 붙일지. `NULL` (기본) 이면
 #'   대화형 세션에서 "건축물대장 정보를 불러올까요?" 라고 묻고, 예일 때만
 #'   붙인다 (아니오면 실거래가 결과 그대로 종료, 비대화형이면 묻지 않고
@@ -100,14 +104,15 @@ rtdown_apt <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                        service_key = NULL, api_timeout = 30L,
                        verbose = TRUE, confirm = TRUE,
                        max_consecutive_fail = 5L,
-                       bldrgst = NULL, bldrgst_type = NULL) {
+                       bldrgst = NULL, bldrgst_type = NULL, retries = 2L) {
   .rtdown_property(property = "apt",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
                    verbose = verbose, confirm = confirm,
                    max_consecutive_fail = max_consecutive_fail,
-                   bldrgst = bldrgst, bldrgst_type = bldrgst_type)
+                   bldrgst = bldrgst, bldrgst_type = bldrgst_type,
+                   retries = retries)
 }
 
 #' @rdname rtdown_property
@@ -117,14 +122,15 @@ rtdown_RH <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                       service_key = NULL, api_timeout = 30L,
                       verbose = TRUE, confirm = TRUE,
                       max_consecutive_fail = 5L,
-                      bldrgst = NULL, bldrgst_type = NULL) {
+                      bldrgst = NULL, bldrgst_type = NULL, retries = 2L) {
   .rtdown_property(property = "rh",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
                    verbose = verbose, confirm = confirm,
                    max_consecutive_fail = max_consecutive_fail,
-                   bldrgst = bldrgst, bldrgst_type = bldrgst_type)
+                   bldrgst = bldrgst, bldrgst_type = bldrgst_type,
+                   retries = retries)
 }
 
 #' @rdname rtdown_property
@@ -134,14 +140,15 @@ rtdown_SH <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                       service_key = NULL, api_timeout = 30L,
                       verbose = TRUE, confirm = TRUE,
                       max_consecutive_fail = 5L,
-                      bldrgst = NULL, bldrgst_type = NULL) {
+                      bldrgst = NULL, bldrgst_type = NULL, retries = 2L) {
   .rtdown_property(property = "sh",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
                    verbose = verbose, confirm = confirm,
                    max_consecutive_fail = max_consecutive_fail,
-                   bldrgst = bldrgst, bldrgst_type = bldrgst_type)
+                   bldrgst = bldrgst, bldrgst_type = bldrgst_type,
+                   retries = retries)
 }
 
 #' @rdname rtdown_property
@@ -151,14 +158,15 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                      service_key = NULL, api_timeout = 30L,
                      verbose = TRUE, confirm = TRUE,
                      max_consecutive_fail = 5L,
-                     bldrgst = NULL, bldrgst_type = NULL) {
+                     bldrgst = NULL, bldrgst_type = NULL, retries = 2L) {
   .rtdown_property(property = "offi",
                    type = type, sido_code = sido_code, sigungu = sigungu,
                    lawd_cd = lawd_cd, ymd_from = ymd_from, ymd_to = ymd_to,
                    service_key = service_key, api_timeout = api_timeout,
                    verbose = verbose, confirm = confirm,
                    max_consecutive_fail = max_consecutive_fail,
-                   bldrgst = bldrgst, bldrgst_type = bldrgst_type)
+                   bldrgst = bldrgst, bldrgst_type = bldrgst_type,
+                   retries = retries)
 }
 
 # ── 공통 본체 ─────────────────────────────────────────────────────
@@ -169,7 +177,7 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
                              service_key, api_timeout,
                              verbose, confirm,
                              max_consecutive_fail = 5L,
-                             bldrgst = NULL, bldrgst_type = NULL) {
+                             bldrgst = NULL, bldrgst_type = NULL, retries = 2L) {
   if (!property %in% names(.PROPERTY_URLS)) {
     stop(sprintf("알 수 없는 부동산 유형: %s", property), call. = FALSE)
   }
@@ -263,6 +271,20 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
     lawd_cd <- as.character(lawd_cd)
     matched <- sg_df[sg_df$lawd_cd == lawd_cd, , drop = FALSE]
     if (nrow(matched) == 0L) {
+      # 구가 있는 시의 시 코드 (수원시 41110 등) 인지 확인해 안내한다.
+      all_sg <- rtdown_sigungu_table(sido_code, callable_only = FALSE)
+      parent <- all_sg$sigungu_name[all_sg$lawd_cd == lawd_cd]
+      if (length(parent) == 1L) {
+        kids <- sg_df[startsWith(sg_df$sigungu_name, paste0(parent, " ")), ,
+                      drop = FALSE]
+        stop(sprintf(paste0(
+          "`lawd_cd = '%s'` (%s) 는 구가 있는 시의 코드라 실거래가 자료가 ",
+          "없습니다. 구 코드를 쓰세요: %s"),
+          lawd_cd, parent,
+          paste(sprintf("%s(%s)", sub(paste0(parent, " "), "",
+                                      kids$sigungu_name, fixed = TRUE),
+                        kids$lawd_cd), collapse = ", ")), call. = FALSE)
+      }
       stop(sprintf("`lawd_cd = '%s'` 가 시·도 %s 안에 없습니다.",
                    lawd_cd, sido_name), call. = FALSE)
     }
@@ -350,7 +372,8 @@ rtdown_O <- function(type = NULL, sido_code = NULL, sigungu = NULL,
     service_key   = service_key,
     timeout       = api_timeout,
     verbose       = verbose,
-    max_consecutive_fail = max_consecutive_fail
+    max_consecutive_fail = max_consecutive_fail,
+    retries       = retries
   )
 
   # ── 마지막 질문: 건축물대장 연결 ───────────────────────

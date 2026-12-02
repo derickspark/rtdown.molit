@@ -52,6 +52,7 @@
       svc),
     "22" = " \u2014 일일 호출 한도를 초과했습니다.",
     "31" = " \u2014 키 활용기간이 만료됐습니다.",
+    "04" = , "4" = " \u2014 제공기관(국토부) 서버 오류입니다. 포털 점검 공지를 확인하고 나중에 다시 시도하세요.",
     ""
   )
 }
@@ -66,12 +67,147 @@
   .PROPERTY_URLS[[property]][[type]]
 }
 
+# 잠깐 뒤 다시 하면 풀릴 수 있는 오류 (네트워크 끊김, 서버 일시 오류 등).
+.stop_transient <- function(msg) {
+  stop(structure(
+    class = c("rtdown_transient", "error", "condition"),
+    list(message = msg, call = NULL)
+  ))
+}
+
+# fn() 을 실행하고, 일시적 오류면 잠깐 쉬었다가 다시 시도한다.
+# 인증 오류처럼 다시 해도 같은 오류는 바로 올린다.
+.with_retry <- function(fn, retries = 2L, waits = c(2, 5, 10)) {
+  retries <- suppressWarnings(as.integer(retries %||% 0L))
+  if (is.na(retries) || retries < 0L) retries <- 0L
+  attempt <- 0L
+  repeat {
+    attempt <- attempt + 1L
+    out <- tryCatch(fn(), rtdown_transient = function(e) e)
+    if (!inherits(out, "rtdown_transient")) return(out)
+    if (attempt > retries) {
+      msg <- conditionMessage(out)
+      if (retries > 0L) {
+        msg <- sprintf("%s (%d회 재시도 후에도 실패)", msg, retries)
+      }
+      stop(msg, call. = FALSE)
+    }
+    .sleep(waits[min(attempt, length(waits))])
+  }
+}
+
+.sleep <- function(secs) Sys.sleep(secs)
+
+# 응답 본문 앞부분을 한 줄로 (진단용).
+.body_snippet <- function(body, n = 120L) {
+  if (length(body) == 0L) return("")
+  txt <- tryCatch(rawToChar(body[seq_len(min(length(body), 600L))]),
+                  error = function(e) "")
+  txt <- iconv(txt, "UTF-8", "UTF-8", sub = "")
+  if (is.na(txt)) return("")
+  txt <- gsub("<[^>]*>", " ", txt)
+  txt <- trimws(gsub("[[:space:]]+", " ", txt))
+  substr(txt, 1L, n)
+}
+
+# 한 페이지 호출 → list(rows, total). 오류는 stop() / .stop_transient().
+.fetch_page <- function(url, decoded_key, lawd_cd, deal_ymd, page,
+                        num_of_rows, timeout, property, type) {
+  req <- httr2::req_url_query(
+    httr2::request(url),
+    serviceKey = decoded_key,
+    LAWD_CD    = lawd_cd,
+    DEAL_YMD   = deal_ymd,
+    pageNo     = as.character(page),
+    numOfRows  = as.character(num_of_rows)
+  )
+  req <- httr2::req_user_agent(req, "R-rtdown.molit/0.5.0")
+  req <- httr2::req_timeout(req, as.numeric(timeout))
+  req <- httr2::req_error(req, is_error = function(resp) FALSE)
+
+  # 인터넷 끊김·DNS 실패·타임아웃은 요청 자체가 실패한다.
+  resp <- tryCatch(
+    httr2::req_perform(req),
+    error = function(e) {
+      detail <- conditionMessage(e)
+      if (!is.null(e$parent)) {
+        detail <- conditionMessage(e$parent)
+      }
+      detail <- trimws(gsub("[[:space:]]+", " ", detail))
+      .stop_transient(sprintf(
+        "네트워크 오류 \u2014 인터넷/DNS 연결을 확인하세요: %s", detail))
+    }
+  )
+  status <- httr2::resp_status(resp)
+  body <- if (httr2::resp_has_body(resp)) {
+    httr2::resp_body_raw(resp)
+  } else {
+    raw(0)
+  }
+  # 공공데이터포털은 인증 오류를 HTTP 4xx + XML 본문(OpenAPI_ServiceResponse)
+  # 으로 돌려준다. 상태코드만 보고 멈추면 원인이 가려지므로 본문을 먼저 읽는다.
+  doc <- tryCatch(
+    if (length(body) > 0L) xml2::read_xml(body) else NULL,
+    error = function(e) NULL
+  )
+  if (is.null(doc)) {
+    # XML 이 아닌 응답: 관문(게이트웨이)의 차단·과부하·점검 화면 등.
+    snip <- .body_snippet(body)
+    .stop_transient(sprintf(
+      "MOLIT HTTP %d%s \u2014 서버가 XML 이 아닌 응답을 보냈습니다 (일시적 차단·과부하·점검일 수 있음).",
+      status, if (nzchar(snip)) sprintf(" [%s]", snip) else ""))
+  }
+
+  # OpenAPI_ServiceResponse 형식 인증/쿼터 오류
+  rr <- xml2::xml_text(
+    xml2::xml_find_first(doc, ".//cmmMsgHeader/returnReasonCode")
+  )
+  if (!is.na(rr) && nzchar(rr) && !(rr %in% c("00", "0", "000"))) {
+    err <- xml2::xml_text(xml2::xml_find_first(doc, ".//cmmMsgHeader/errMsg"))
+    auth <- xml2::xml_text(xml2::xml_find_first(doc, ".//cmmMsgHeader/returnAuthMsg"))
+    msg <- sprintf("MOLIT API 오류 (HTTP %d, 코드=%s): %s / %s%s",
+                   status, rr,
+                   if (is.na(err)) "" else err,
+                   if (is.na(auth)) "" else auth,
+                   .auth_hint(rr, property, type))
+    # 01(어플리케이션 오류)·04(HTTP 오류)·05(연결 실패) 는 제공기관 서버의
+    # 일시 오류일 수 있어 재시도 대상.
+    if (rr %in% c("01", "1", "04", "4", "05", "5")) .stop_transient(msg)
+    stop(msg, call. = FALSE)
+  }
+  if (status %in% c(429L, 500L, 502L, 503L, 504L)) {
+    .stop_transient(sprintf("MOLIT HTTP %d", status))
+  }
+  if (status >= 400L) {
+    stop(sprintf("MOLIT HTTP %d", status), call. = FALSE)
+  }
+  rc <- xml2::xml_text(xml2::xml_find_first(doc, ".//resultCode"))
+  if (!is.na(rc) && nzchar(rc) && !(rc %in% c("00", "0", "000"))) {
+    rm <- xml2::xml_text(xml2::xml_find_first(doc, ".//resultMsg"))
+    stop(sprintf("MOLIT API 오류 (코드=%s): %s",
+                 rc, if (is.na(rm)) "" else rm),
+         call. = FALSE)
+  }
+
+  items <- xml2::xml_find_all(doc, ".//items/item")
+  rows <- lapply(items, function(it) {
+    kids <- xml2::xml_children(it)
+    vals <- xml2::xml_text(kids)
+    names(vals) <- xml2::xml_name(kids)
+    as.list(vals)
+  })
+  total <- suppressWarnings(as.integer(
+    xml2::xml_text(xml2::xml_find_first(doc, ".//totalCount"))))
+  list(rows = rows, total = total)
+}
+
 # 단일 (property, type, 시군구, 계약월) 호출 → tibble.
 # 페이지네이션 자동 처리.
 .fetch_property <- function(property, type, lawd_cd, deal_ymd,
                             service_key, num_of_rows = 1000L,
                             timeout = 30L,
-                            sigungu_nm = NA_character_) {
+                            sigungu_nm = NA_character_,
+                            retries = 2L) {
   url <- .resolve_url(property, type)
 
   if (is.null(service_key) || !nzchar(service_key)) {
@@ -97,83 +233,15 @@
   all_rows <- list()
   page <- 1L
   repeat {
-    req <- httr2::req_url_query(
-      httr2::request(url),
-      serviceKey = decoded_key,
-      LAWD_CD    = lawd_cd,
-      DEAL_YMD   = deal_ymd,
-      pageNo     = as.character(page),
-      numOfRows  = as.character(num_of_rows)
+    res <- .with_retry(
+      function() .fetch_page(url, decoded_key, lawd_cd, deal_ymd, page,
+                             num_of_rows, timeout, property, type),
+      retries = retries
     )
-    req <- httr2::req_user_agent(req, "R-rtdown.molit/0.4.1")
-    req <- httr2::req_timeout(req, as.numeric(timeout))
-    req <- httr2::req_error(req, is_error = function(resp) FALSE)
-
-    resp <- httr2::req_perform(req)
-    status <- httr2::resp_status(resp)
-    body <- if (httr2::resp_has_body(resp)) {
-      httr2::resp_body_raw(resp)
-    } else {
-      raw(0)
-    }
-    # 공공데이터포털은 인증 오류를 HTTP 4xx + XML 본문(OpenAPI_ServiceResponse)
-    # 으로 돌려준다. 상태코드만 보고 멈추면 원인이 가려지므로 본문을 먼저 읽는다.
-    doc <- tryCatch(
-      if (length(body) > 0L) xml2::read_xml(body) else NULL,
-      error = function(e) {
-        if (status >= 400L) return(NULL)
-        stop(sprintf("MOLIT XML 파싱 실패: %s", conditionMessage(e)),
-             call. = FALSE)
-      }
-    )
-    if (is.null(doc)) {
-      if (status >= 400L) {
-        stop(sprintf("MOLIT HTTP %d", status), call. = FALSE)
-      }
-      stop("MOLIT 응답 본문이 비어 있습니다.", call. = FALSE)
-    }
-
-    # OpenAPI_ServiceResponse 형식 인증/쿼터 오류
-    rr <- xml2::xml_text(
-      xml2::xml_find_first(doc, ".//cmmMsgHeader/returnReasonCode")
-    )
-    if (!is.na(rr) && nzchar(rr) && !(rr %in% c("00", "0", "000"))) {
-      err <- xml2::xml_text(xml2::xml_find_first(doc, ".//cmmMsgHeader/errMsg"))
-      auth <- xml2::xml_text(xml2::xml_find_first(doc, ".//cmmMsgHeader/returnAuthMsg"))
-      stop(sprintf("MOLIT API 오류 (HTTP %d, 코드=%s): %s / %s%s",
-                   status, rr,
-                   if (is.na(err)) "" else err,
-                   if (is.na(auth)) "" else auth,
-                   .auth_hint(rr, property, type)),
-           call. = FALSE)
-    }
-    if (status >= 400L) {
-      stop(sprintf("MOLIT HTTP %d", status), call. = FALSE)
-    }
-    rc <- xml2::xml_text(xml2::xml_find_first(doc, ".//resultCode"))
-    if (!is.na(rc) && nzchar(rc) && !(rc %in% c("00", "0", "000"))) {
-      rm <- xml2::xml_text(xml2::xml_find_first(doc, ".//resultMsg"))
-      stop(sprintf("MOLIT API 오류 (코드=%s): %s",
-                   rc, if (is.na(rm)) "" else rm),
-           call. = FALSE)
-    }
-
-    items <- xml2::xml_find_all(doc, ".//items/item")
-    rows <- lapply(items, function(it) {
-      kids <- xml2::xml_children(it)
-      vals <- xml2::xml_text(kids)
-      names(vals) <- xml2::xml_name(kids)
-      as.list(vals)
-    })
-    all_rows <- c(all_rows, rows)
-
-    tc_text <- xml2::xml_text(xml2::xml_find_first(doc, ".//totalCount"))
-    total_count <- suppressWarnings(as.integer(tc_text))
+    all_rows <- c(all_rows, res$rows)
+    total_count <- res$total
     if (is.na(total_count)) total_count <- length(all_rows)
-
-    if (length(all_rows) >= total_count || length(items) == 0L) {
-      break
-    }
+    if (length(all_rows) >= total_count || length(res$rows) == 0L) break
     page <- page + 1L
     if (page > 100L) break
   }
@@ -190,7 +258,7 @@
                           lawd_codes, sigungu_names,
                           ymd_list, service_key,
                           timeout = 30L, verbose = TRUE,
-                          max_consecutive_fail = 5L) {
+                          max_consecutive_fail = 5L, retries = 2L) {
   total <- length(lawd_codes) * length(ymd_list)
   property_label <- .PROPERTY_LABELS[[property]] %||% property
   type_label <- if (type == "trade") "매매" else "전월세"
@@ -257,12 +325,12 @@
         .fetch_property(property = property, type = type,
                         lawd_cd = sg_code, deal_ymd = ymd,
                         service_key = service_key, timeout = timeout,
-                        sigungu_nm = sg_name),
+                        sigungu_nm = sg_name, retries = retries),
         error = function(e) {
           msg <- conditionMessage(e)
           call_err <<- msg
           failed[[length(failed) + 1L]] <<- list(
-            property = property, lawd_cd = sg_code,
+            property = property, type = type, lawd_cd = sg_code,
             sigungu_nm = sg_name, deal_ymd = ymd, error = msg
           )
           if (isTRUE(verbose)) {

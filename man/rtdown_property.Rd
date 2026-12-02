@@ -21,7 +21,8 @@ rtdown_apt(
   confirm = TRUE,
   max_consecutive_fail = 5L,
   bldrgst = NULL,
-  bldrgst_type = NULL
+  bldrgst_type = NULL,
+  retries = 2L
 )
 
 rtdown_RH(
@@ -37,7 +38,8 @@ rtdown_RH(
   confirm = TRUE,
   max_consecutive_fail = 5L,
   bldrgst = NULL,
-  bldrgst_type = NULL
+  bldrgst_type = NULL,
+  retries = 2L
 )
 
 rtdown_SH(
@@ -53,7 +55,8 @@ rtdown_SH(
   confirm = TRUE,
   max_consecutive_fail = 5L,
   bldrgst = NULL,
-  bldrgst_type = NULL
+  bldrgst_type = NULL,
+  retries = 2L
 )
 
 rtdown_O(
@@ -69,7 +72,8 @@ rtdown_O(
   confirm = TRUE,
   max_consecutive_fail = 5L,
   bldrgst = NULL,
-  bldrgst_type = NULL
+  bldrgst_type = NULL,
+  retries = 2L
 )
 }
 \arguments{
@@ -112,6 +116,11 @@ than one API call, ask for `y/N` confirmation before downloading.}
 
 \item{bldrgst_type}{붙일 건축물대장 종류. `NULL` (기본) 이면 아파트는
 `"recap_title"` (총괄표제부), 연립다세대·오피스텔은 `"title"` (표제부).}
+
+\item{retries}{네트워크 끊김·DNS 실패·서버 일시 오류 때 호출 하나당 다시
+시도할 횟수 (기본 2, 각각 2초·5초 쉰 뒤). 인증 오류처럼 다시 해도 같은
+오류는 재시도하지 않는다. `0` 이면 끄기. 그래도 실패한 (시군구, 월) 은
+[rtdown_retry_failed()] 로 나중에 다시 받을 수 있다.}
 }
 \value{
 A `tibble` of all transactions (one row per 거래/계약).

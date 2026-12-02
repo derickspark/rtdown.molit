@@ -132,6 +132,29 @@ df <- rtdown_RH(..., bldrgst = FALSE)                         # 묻지 않음
 out <- rtdown_add_bldrgst(df)        # 이미 받은 자료에 나중에 붙이기
 ```
 
+## 오류가 날 때
+
+네트워크나 서버의 일시적인 문제는 패키지가 알아서 다시 시도합니다
+(호출당 최대 2번, 2초·5초 간격; `retries` 인자로 조정).
+
+| 메시지 | 뜻 | 조치 |
+| --- | --- | --- |
+| `네트워크 오류 — 인터넷/DNS 연결을 확인하세요: Could not resolve host ...` | 내 컴퓨터가 서버 주소를 찾지 못함 (와이파이 끊김, 절전 복귀, VPN·DNS 문제) | 인터넷 연결 확인 후 `rtdown_retry_failed()` |
+| `MOLIT HTTP 403 [...] — 서버가 XML 이 아닌 응답을 보냈습니다` | 포털 관문의 일시 차단·과부하·점검 | 잠시 뒤 `rtdown_retry_failed()` |
+| `HTTP 403, 코드=30` | 키가 틀렸거나 해당 API 활용신청이 안 됨 | 공공데이터포털 마이페이지 확인 |
+| `코드=22` | 일일 호출 한도 초과 | 다음 날 다시 |
+| `코드=04` | 국토부 서버 오류 (포털 정기점검 때 자주 발생) | 포털 공지 확인 후 나중에 |
+
+실패한 (시군구, 월) 은 결과에 기록되므로, 전체를 다시 받지 않고 실패분만
+다시 받을 수 있습니다.
+
+```r
+df <- rtdown_SH(type = "trade", sido_code = "41", sigungu = "양평군",
+                ymd_from = "202401", ymd_to = "202512")
+length(attr(df, "failed"))      # 실패한 호출 수
+df <- rtdown_retry_failed(df)   # 실패분만 다시 받아 합치기
+```
+
 ## 비대화형 모드
 
 스크립트나 테스트에서 쓸 때는 모든 인자를 직접 전달하면 메뉴를 거치지 않고
@@ -190,7 +213,7 @@ rtdown_get_molit_key()        # 현재 키 조회
 ## 의존성
 
 `httr2`, `xml2`, `tibble`, `cli` (Imports)
-`testthat`, `withr`, `mockery` (Suggests)
+`BRHub.molit`, `testthat`, `withr` (Suggests)
 
 ## 테스트
 

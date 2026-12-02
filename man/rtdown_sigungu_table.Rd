@@ -4,11 +4,15 @@
 \alias{rtdown_sigungu_table}
 \title{시·군·구 (sigungu) lookup table}
 \usage{
-rtdown_sigungu_table(sido_code = NULL)
+rtdown_sigungu_table(sido_code = NULL, callable_only = TRUE)
 }
 \arguments{
 \item{sido_code}{Optional 2-digit 시도 code (character) to filter by.
 `NULL` returns the full national 시군구 list.}
+
+\item{callable_only}{`TRUE` (기본) 면 구가 있는 시의 시 코드 (수원시
+`41110`, 부천시 `41190`, 화성시 `41590` 등) 를 뺀다. 실거래가 API 는
+이런 코드에 항상 0건을 주고, 자료는 구 코드 (`41111` 등) 에 있다.}
 }
 \value{
 A `tibble` with `sido_code`, `sido_name`, `lawd_cd`,

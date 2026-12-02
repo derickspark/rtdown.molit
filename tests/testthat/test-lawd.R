@@ -39,3 +39,14 @@ test_that("세종특별자치시(36) 가 시도/시군구 표에 있다", {
   expect_equal(s$sido_name[s$sido_code == "36"], "세종특별자치시")
   expect_equal(rtdown_sigungu_table("36")$lawd_cd, "36110")
 })
+
+test_that("parent-city codes are excluded unless asked for", {
+  sg <- rtdown_sigungu_table("41")
+  expect_false(any(c("41110", "41190", "41590") %in% sg$lawd_cd))
+  expect_true(all(c("41111", "41192", "41591", "41830") %in% sg$lawd_cd))
+  full <- rtdown_sigungu_table("41", callable_only = FALSE)
+  expect_true(all(c("41110", "41190", "41590") %in% full$lawd_cd))
+  # 이름이 비슷할 뿐 상위 시가 아닌 곳은 남는다 (충북 영동군 등)
+  expect_true("43740" %in% rtdown_sigungu_table("43")$lawd_cd)
+  expect_equal(nrow(rtdown_sigungu_table("11")), 25L)
+})

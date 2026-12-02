@@ -38,7 +38,7 @@ rtdown_lawd_codes <- function() {
 
   active <- trimws(status) == "존재"
   code <- code[active]
-  name <- name[active]
+  name <- trimws(name[active])
 
   code <- formatC(code, width = 10L, flag = "0")
 
@@ -109,6 +109,9 @@ rtdown_sido_table <- function() {
 #'
 #' @param sido_code Optional 2-digit 시도 code (character) to filter by.
 #'                  `NULL` returns the full national 시군구 list.
+#' @param callable_only `TRUE` (기본) 면 구가 있는 시의 시 코드 (수원시
+#'   `41110`, 부천시 `41190`, 화성시 `41590` 등) 를 뺀다. 실거래가 API 는
+#'   이런 코드에 항상 0건을 주고, 자료는 구 코드 (`41111` 등) 에 있다.
 #'
 #' @return A `tibble` with `sido_code`, `sido_name`, `lawd_cd`,
 #'         `sigungu_name`, sorted by `lawd_cd`.
@@ -120,11 +123,20 @@ rtdown_sido_table <- function() {
 #' }
 #'
 #' @export
-rtdown_sigungu_table <- function(sido_code = NULL) {
+rtdown_sigungu_table <- function(sido_code = NULL, callable_only = TRUE) {
   d <- rtdown_lawd_codes()
   d <- d[d$is_sigungu,
          c("sido_code", "sido_name", "lawd_cd", "sigungu_name"),
          drop = FALSE]
+  if (isTRUE(callable_only)) {
+    # 구가 있는 시 (수원시, 부천시, 화성시, ...) 의 시 코드는 실거래가 API 가
+    # 항상 0건을 준다 — 자료는 과거분까지 모두 구 코드에 들어 있다.
+    # 이름이 다른 시군구 이름의 앞부분인 행 (= 상위 시) 을 뺀다.
+    is_parent <- vapply(d$sigungu_name, function(nm) {
+      any(startsWith(d$sigungu_name, paste0(nm, " ")))
+    }, logical(1L))
+    d <- d[!is_parent, , drop = FALSE]
+  }
   if (!is.null(sido_code)) {
     d <- d[d$sido_code == as.character(sido_code), , drop = FALSE]
   }

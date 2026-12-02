@@ -1,5 +1,3 @@
-skip_if_not_installed("mockery")
-
 .fake_xml_body <- function(items, total = length(items)) {
   item_xml <- vapply(items, function(it) {
     inner <- paste0(
@@ -62,8 +60,9 @@ test_that(".fetch_property apt trade parses items into a tibble", {
          dealYear = "2025", dealMonth = "4", dealDay = "15",
          buildYear = "2010", dealAmount = "150,000")
   ))
-  mockery::stub(.fetch_property, "httr2::req_perform",
-                function(req) .fake_xml_resp(body))
+  testthat::local_mocked_bindings(
+    .package = "httr2",
+    req_perform = function(req, ...) .fake_xml_resp(body))
   df <- .fetch_property("apt", "trade", "11680", "202504",
                         service_key = "K", sigungu_nm = "강남구")
   expect_equal(nrow(df), 1L)
@@ -82,8 +81,9 @@ test_that(".fetch_property rh trade — mhouseNm 캡처", {
          dealYear = "2025", dealMonth = "4", dealDay = "10",
          buildYear = "1995", dealAmount = "45,000")
   ))
-  mockery::stub(.fetch_property, "httr2::req_perform",
-                function(req) .fake_xml_resp(body))
+  testthat::local_mocked_bindings(
+    .package = "httr2",
+    req_perform = function(req, ...) .fake_xml_resp(body))
   df <- .fetch_property("rh", "trade", "11200", "202504",
                         service_key = "K")
   expect_equal(df$property_type, "rh")
@@ -100,8 +100,9 @@ test_that(".fetch_property offi rent — offiNm + deposit", {
          deposit = "10,000", monthlyRent = "85",
          contractType = "신규")
   ))
-  mockery::stub(.fetch_property, "httr2::req_perform",
-                function(req) .fake_xml_resp(body))
+  testthat::local_mocked_bindings(
+    .package = "httr2",
+    req_perform = function(req, ...) .fake_xml_resp(body))
   df <- .fetch_property("offi", "rent", "11680", "202504",
                         service_key = "K")
   expect_equal(df$property_type, "offi")
@@ -119,8 +120,9 @@ test_that("OpenAPI_ServiceResponse 인증오류 → stop()", {
     "<returnReasonCode>30</returnReasonCode>",
     "</cmmMsgHeader></OpenAPI_ServiceResponse>"
   )
-  mockery::stub(.fetch_property, "httr2::req_perform",
-                function(req) .fake_xml_resp(err_body))
+  testthat::local_mocked_bindings(
+    .package = "httr2",
+    req_perform = function(req, ...) .fake_xml_resp(err_body))
   expect_error(
     .fetch_property("apt", "trade", "11680", "202504",
                     service_key = "K"),
@@ -129,8 +131,10 @@ test_that("OpenAPI_ServiceResponse 인증오류 → stop()", {
 })
 
 test_that("HTTP 5xx → stop()", {
-  mockery::stub(.fetch_property, "httr2::req_perform",
-                function(req) .fake_xml_resp("", status = 503L))
+  testthat::local_mocked_bindings(.sleep = function(secs) NULL)
+  testthat::local_mocked_bindings(
+    req_perform = function(req, ...) .fake_xml_resp("", status = 503L),
+    .package = "httr2")
   expect_error(.fetch_property("apt", "trade", "11680", "202504",
                                service_key = "K"),
                regexp = "HTTP 503")
@@ -145,10 +149,95 @@ test_that("HTTP 403 + 인증오류 본문 → 원인 코드와 안내가 보인�
     "<returnReasonCode>30</returnReasonCode>",
     "</cmmMsgHeader></OpenAPI_ServiceResponse>"
   )
-  mockery::stub(.fetch_property, "httr2::req_perform",
-                function(req) .fake_xml_resp(err_body, status = 403L))
+  testthat::local_mocked_bindings(
+    .package = "httr2",
+    req_perform = function(req, ...) .fake_xml_resp(err_body, status = 403L))
   expect_error(
     .fetch_property("rh", "trade", "11680", "202504", service_key = "K"),
     regexp = "HTTP 403, 코드=30.*RTMSDataSvcRHTrade2"
   )
+})
+
+test_that("network failure is retried, then succeeds", {
+  waits <- numeric(0)
+  testthat::local_mocked_bindings(.sleep = function(secs) {
+    waits <<- c(waits, secs)
+  })
+  calls <- 0L
+  body <- .fake_xml_body(list(list(umdNm = "역삼동", jibun = "1",
+                                   dealAmount = "1,000")))
+  testthat::local_mocked_bindings(
+    req_perform = function(req, ...) {
+      calls <<- calls + 1L
+      if (calls <= 2L) {
+        stop("Could not resolve hostname [apis.data.go.kr]")
+      }
+      .fake_xml_resp(body)
+    },
+    .package = "httr2")
+  df <- .fetch_property("sh", "trade", "41830", "202504", service_key = "K")
+  expect_equal(nrow(df), 1L)
+  expect_equal(calls, 3L)
+  expect_equal(waits, c(2, 5))
+})
+
+test_that("network failure that persists reports a clear message", {
+  testthat::local_mocked_bindings(.sleep = function(secs) NULL)
+  calls <- 0L
+  testthat::local_mocked_bindings(
+    req_perform = function(req, ...) {
+      calls <<- calls + 1L
+      stop("Could not resolve host: apis.data.go.kr")
+    },
+    .package = "httr2")
+  expect_error(
+    .fetch_property("sh", "trade", "41830", "202504", service_key = "K"),
+    "네트워크 오류.*Could not resolve host.*2회 재시도")
+  expect_equal(calls, 3L)
+  calls <- 0L
+  expect_error(
+    .fetch_property("sh", "trade", "41830", "202504", service_key = "K",
+                    retries = 0L),
+    "네트워크 오류")
+  expect_equal(calls, 1L)
+})
+
+test_that("non-XML 403 is retried and shows what the server said", {
+  testthat::local_mocked_bindings(.sleep = function(secs) NULL)
+  calls <- 0L
+  testthat::local_mocked_bindings(
+    req_perform = function(req, ...) {
+      calls <<- calls + 1L
+      .fake_xml_resp("<html><body><h1>Forbidden</h1> blocked", status = 403L)
+    },
+    .package = "httr2")
+  expect_error(
+    .fetch_property("rh", "trade", "11680", "202504", service_key = "K"),
+    "MOLIT HTTP 403 \\[Forbidden blocked\\].*XML 이 아닌")
+  expect_equal(calls, 3L)
+})
+
+test_that("auth errors are not retried; server error code 04 is", {
+  testthat::local_mocked_bindings(.sleep = function(secs) NULL)
+  mk <- function(code) paste0(
+    '<?xml version="1.0"?><OpenAPI_ServiceResponse><cmmMsgHeader>',
+    "<errMsg>E</errMsg><returnAuthMsg>x</returnAuthMsg>",
+    sprintf("<returnReasonCode>%s</returnReasonCode>", code),
+    "</cmmMsgHeader></OpenAPI_ServiceResponse>")
+  calls <- 0L
+  code <- "30"
+  testthat::local_mocked_bindings(
+    req_perform = function(req, ...) {
+      calls <<- calls + 1L
+      .fake_xml_resp(mk(code), status = if (code == "30") 403L else 200L)
+    },
+    .package = "httr2")
+  expect_error(.fetch_property("rh", "trade", "11680", "202504",
+                               service_key = "K"), "코드=30")
+  expect_equal(calls, 1L)
+  calls <- 0L
+  code <- "04"
+  expect_error(.fetch_property("rh", "trade", "11680", "202504",
+                               service_key = "K"), "코드=04.*재시도")
+  expect_equal(calls, 3L)
 })
